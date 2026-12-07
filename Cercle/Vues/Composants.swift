@@ -92,9 +92,9 @@ struct Kpi: View {
 
 /// Couleurs d'état sourdes (jamais criardes).
 extension Color {
-    static let positif = Color(red: 0.49, green: 0.79, blue: 0.64)
-    static let negatif = Color(red: 0.91, green: 0.58, blue: 0.56)
-    static let alerte = Color(red: 0.85, green: 0.71, blue: 0.45)
+    static let positif = Color(red: 0.310, green: 0.839, blue: 0.643)
+    static let negatif = Color(red: 1.0, green: 0.478, blue: 0.431)
+    static let alerte = Color(red: 0.898, green: 0.710, blue: 0.404)
     static func etat(_ e: Suivi.Etat) -> Color { e == .depasse ? .negatif : e == .alerte ? .alerte : .primary }
 }
 
@@ -186,8 +186,8 @@ struct VerreReglable<S: Shape>: ViewModifier {
     }
 }
 
-/// Couleur des cartes du site (#1F252B).
-let couleurCarte = Color(red: 0x1F / 255, green: 0x25 / 255, blue: 0x2B / 255)
+/// Couleur des cartes de la web app (#15191C).
+let couleurCarte = Color(red: 0x15 / 255, green: 0x19 / 255, blue: 0x1C / 255)
 
 /// Surface des cartes de contenu (revue du 09/11) : sombre et presque opaque, lisible sur n'importe quel fond.
 /// Apple réserve le verre liquide aux commandes (onglets, boutons, sélecteurs) ; le contenu se pose sur une surface.
@@ -195,8 +195,8 @@ struct Surface<S: Shape>: ViewModifier {
     let forme: S
     func body(content: Content) -> some View {
         content
-            .background { forme.fill(couleurCarte.opacity(0.94)) }
-            .overlay { forme.stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.6) }
+            .background { forme.fill(couleurCarte) }
+            .overlay { forme.stroke(Color(red: 0x24 / 255, green: 0x2A / 255, blue: 0x2E / 255), lineWidth: 1) }
             .contentShape(forme)
     }
 }

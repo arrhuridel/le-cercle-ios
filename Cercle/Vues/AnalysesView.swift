@@ -35,12 +35,7 @@ struct AnalysesView: View {
         let r: ResumeAnalyses = magasin.resumeAnalyses(duree)
         let sel: PointAnalyse? = points.first { $0.libelle == (choisi ?? garde) } ?? points.last
         let vide: Bool = points.allSatisfy { $0.rev == 0 && $0.dep == 0 }
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tes tendances").font(.subheadline).foregroundStyle(.secondary)
-                    Text("Analyses").font(.largeTitle.bold())
-                }
+        return VStack(alignment: .leading, spacing: 12) {
                 SelecteurDuree()
                 BandeauEtat()
                 graphique(points, sel, vide)
@@ -70,9 +65,9 @@ struct AnalysesView: View {
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
             .background(FondView())
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Analyses")
+            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: duree) { _, _ in choisi = nil; garde = nil }
-        }
     }
 
     /// Petit bouton d'accès (une ligne) : garde l'écran sans défilement.

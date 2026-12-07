@@ -3,7 +3,7 @@ import LocalAuthentication
 
 /// Les onglets. « ajouter » n'est pas un vrai écran : le toucher ouvre la feuille de saisie.
 enum Onglet: Hashable {
-    case resume, analyses, activite, cercle, ajouter
+    case resume, analyses, activite, ajouter
 }
 
 /// Racine : connexion, puis la barre d'onglets en verre liquide d'iOS 26 avec le « + » rond séparé.
@@ -88,10 +88,9 @@ struct RacineView: View {
 
     private var barreOnglets: some View {
         TabView(selection: $onglet) {
-            Tab("Résumé", systemImage: "chart.pie", value: Onglet.resume) { AccueilView() }
-            Tab("Analyses", systemImage: "chart.bar", value: Onglet.analyses) { AnalysesView() }
-            Tab("Comptes", systemImage: "building.columns", value: Onglet.activite) { ComptesPlanView() }
-            Tab("Cercle", systemImage: "person.2", value: Onglet.cercle) { CercleView() }
+            Tab("Accueil", systemImage: "house", value: Onglet.resume) { AccueilView() }
+            Tab("Dépenses", systemImage: "chart.pie", value: Onglet.analyses) { DepensesPremierView() }
+            Tab("Comptes", systemImage: "building.columns", value: Onglet.activite) { ComptesPremierView() }
             // Le rôle « search » place cet onglet à part, dans un bouton rond en verre : c'est notre « + ».
             // On revient aussitôt à l'onglet précédent et on ouvre la feuille de saisie ; le même fond évite un éclair vide.
             Tab("Ajouter", systemImage: "plus", value: Onglet.ajouter, role: .search) { FondView() }

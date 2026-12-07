@@ -24,14 +24,9 @@ struct LogoBanque: View {
 }
 
 extension View {
-    /// Surface sombre de l'app, avec un léger reflet de la couleur de la banque en haut à gauche.
+    /// Surface sombre et unie de l'app (la couleur de la poche reste sur sa jauge).
     func carteTeintee(_ couleur: Color, rayon: CGFloat = 20) -> some View {
         self.surface(in: .rect(cornerRadius: rayon))
-            .overlay {
-                RoundedRectangle(cornerRadius: rayon)
-                    .fill(LinearGradient(colors: [couleur.opacity(0.13), .clear], startPoint: .topLeading, endPoint: .center))
-                    .allowsHitTesting(false)
-            }
             .contentShape(.rect(cornerRadius: rayon))
     }
 }
@@ -69,149 +64,113 @@ extension Magasin {
     }
 }
 
-// MARK: - Résumé : l'argent réel sur chaque compte
+// MARK: - Détail de l'accueil : la paie, le plan complet, le compte courant
 
-struct ResumePlan: View {
-    var montants = SuiviMontantsPlan()   // observe les montants du plan (réglages) ; pas « private » : sinon la vue ne peut pas être créée depuis un autre fichier
-    @Environment(Magasin.self) private var magasin
-    @Environment(\.accessibilityReduceMotion) private var reduire
-    @State private var apparu = false
-
-    var body: some View {
-        let v = magasin.plan
-        VStack(spacing: 10) {
-            NavigationLink(value: "comptes") { heros(v) }.buttonStyle(.plain)
-            VStack(spacing: 8) {
-                HStack(spacing: 8) { tuile(Plan.poches[0], v, 0); tuile(Plan.poches[1], v, 1) }
-                HStack(spacing: 8) { tuile(Plan.poches[2], v, 2); tuile(Plan.poches[3], v, 3) }
-            }
-            .frame(maxHeight: .infinity)
-            NavigationLink(value: "apport") { carteApport(v) }.buttonStyle(.plain).entree(apparu, 4, reduire)
-        }
-        .onAppear { apparu = true }
-    }
-
-    private func heros(_ v: VuePlan) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Tout ton argent").font(.subheadline).foregroundStyle(.secondary)
-            Text(Fmt.eur(v.total, 2)).font(.system(size: 38, weight: .bold, design: .rounded)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .contentTransition(.numericText(value: v.total))
-            HStack {
-                Text("\(Plan.poches.count) comptes et \(v.livrets.count) livrets")
-                Spacer()
-                Text("au \(J.court(J.auj))")
-            }
-            .font(.footnote).foregroundStyle(.secondary)
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .carteTeintee(Plan.poches[0].couleur)
-    }
-
-    private func tuile(_ p: Plan.Poche, _ v: VuePlan, _ i: Int) -> some View {
-        let solde = v.soldes[p.id] ?? 0
-        return NavigationLink(value: p.id) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 9) {
-                    LogoBanque(image: p.logo, taille: 32)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(p.banque).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                        Text(p.nom).font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 6)
-                Text(Fmt.eur(solde, 2)).font(.system(size: 25, weight: .bold, design: .rounded)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.55)
-                    .contentTransition(.numericText(value: solde))
-                Text(p.quoi).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                Capsule().fill(p.couleur.opacity(0.85)).frame(width: 30, height: 3).padding(.top, 5)
-            }
-            .padding(13)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .carteTeintee(p.couleur)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(p.banque), \(p.nom) : \(Fmt.eur(solde, 2))")
-        .entree(apparu, i, reduire)
-    }
-
-    private func carteApport(_ v: VuePlan) -> some View {
-        let p = Plan.apport, part = v.objectif > 0 ? v.totalLivrets / v.objectif : 0
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                LogoBanque(image: p.logo, taille: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(p.nom).fontWeight(.semibold)
-                    Text(p.quoi).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(Fmt.eur(v.totalLivrets, 0)).font(.title3.weight(.bold)).monospacedDigit()
-            }
-            Jauge(part: part * 100, couleur: p.couleur, hauteur: 4)
-            HStack {
-                Text("\(Fmt.pct(part * 100)) de \(Fmt.eur(v.objectif, 0))")
-                Spacer()
-                Text("il manque \(Fmt.eur(max(v.objectif - v.totalLivrets, 0), 0))")
-            }
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .carteTeintee(p.couleur)
-    }
-}
-
-private extension View {
-    /// Entrée en cascade (une seule fois, à l'ouverture), sauf si l'iPhone demande de réduire les animations.
-    func entree(_ apparu: Bool, _ rang: Int, _ reduire: Bool) -> some View {
-        self.opacity(apparu || reduire ? 1 : 0)
-            .offset(y: apparu || reduire ? 0 : 10)
-            .animation(reduire ? nil : .smooth(duration: 0.45).delay(Double(rang) * 0.05), value: apparu)
-    }
-}
-
-// MARK: - Comptes : ce que j'ai le droit de dépenser
-
-struct ComptesPlanView: View {
+struct DetailAccueilView: View {
     var montants = SuiviMontantsPlan()   // observe les montants du plan (réglages) ; pas « private » : sinon la vue ne peut pas être créée depuis un autre fichier
     @Environment(Magasin.self) private var magasin
     @AppStorage("masque") private var masque = false   // l'écran se redessine quand on masque les montants
 
     var body: some View {
         let _ = masque
-        let v = magasin.plan
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .bottom) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Jusqu'à la paie · \(v.paieDans) jours").font(.subheadline).foregroundStyle(.secondary)
-                            Text("Comptes").font(.largeTitle.bold())
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("à dépenser").font(.footnote).foregroundStyle(.secondary)
-                            Text(Fmt.eur(v.aDepenser, 0)).font(.title2.bold()).monospacedDigit()
-                        }
-                        .padding(.bottom, 4)
-                    }
-                    BandeauEtat()
-                    TitreSection(texte: "Ce que tu peux dépenser").padding(.top, 6)
-                    ForEach(Plan.poches.filter { !$0.epargne }) { p in
-                        if let s = v.suivi(p.id) { ligne(s, v) }
-                    }
-                    TitreSection(texte: "Ce qu'il reste à mettre de côté").padding(.top, 10)
-                    if let s = v.suivi("epargne") { ligne(s, v) }
-                    if let s = v.suivi("apport") { ligne(s, v) }
-                    NavigationLink { ActiviteView() } label: { lien("list.bullet", "Toutes les opérations") }.buttonStyle(.plain).padding(.top, 6)
-                    NavigationLink { TousComptesView() } label: { lien("building.columns", "Tous les comptes et livrets") }.buttonStyle(.plain)
-                }
-                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 30)
+        let v: VuePlan = magasin.plan
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if v.paie > 0 { carteMois(v) }
+                TitreSection(texte: magasin.cycleDePaie ? "Dépensé depuis la paie" : "Dépensé ce mois-ci")
+                ForEach(v.postesDepense) { s in ligne(s, v) }
+                TitreSection(texte: "Mis de côté")
+                if let s = v.suivi("epargne") { ligne(s, v) }
+                if let s = v.suivi("apport") { ligne(s, v) }
+                carteCompte.padding(.top, 12)
             }
-            .background(FondView())
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: String.self) { id in PocheDetailView(id: id) }
+            .padding(.horizontal, 16).padding(.bottom, 30)
         }
+        .background(FondView())
+        .navigationTitle("Détail")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// L'anneau de la paie : une couleur par poste de dépense, le gris est ce qu'il reste.
+    private func carteMois(_ v: VuePlan) -> some View {
+        let rr: ResteReel = magasin.resteReel
+        let reste: Double = v.resteDeLaPaie
+        let trop: Bool = reste < -0.5
+        let jours: Int = rr.restants
+        let total: Double = max(v.paie, v.postesDepense.reduce(0) { $0 + max($1.dep, 0) })
+        var arcs: [(debut: Double, fin: Double, couleur: Color)] = []
+        var cumul: Double = 0
+        for s in v.postesDepense where s.dep > 0.5 {
+            let part: Double = s.dep / total
+            arcs.append((cumul, cumul + max(part - 0.006, 0.002), s.poche.couleur))
+            cumul += part
+        }
+        let parJour: Double = (max(reste, 0) / Double(max(jours, 1))).rounded(.down)
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Ta paie de \(Fmt.eur(v.paie, 0))").font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 20) {
+                ZStack {
+                    Circle().stroke(.white.opacity(0.1), lineWidth: 12)
+                    ForEach(arcs.indices, id: \.self) { i in
+                        Circle().trim(from: arcs[i].debut, to: arcs[i].fin)
+                            .stroke(arcs[i].couleur, lineWidth: 12)
+                            .rotationEffect(.degrees(-90))
+                    }
+                    VStack(spacing: 0) {
+                        Text(Fmt.eur(trop ? -reste : max(reste, 0), 0)).grandChiffre(28, poids: .light, design: .default)
+                        Text(trop ? "de trop" : "il reste").font(.caption)
+                    }
+                    .foregroundStyle(trop ? Color.negatif : .primary)
+                    .padding(.horizontal, 12)
+                }
+                .frame(width: 130, height: 130)
+                VStack(alignment: .leading, spacing: 10) {
+                    chiffre("Dépensé", Fmt.eur(max(v.depense, 0), 0), trop ? .negatif : .primary)
+                    if !trop { chiffre("Par jour", Fmt.eur(parJour, 0)) }
+                    chiffre(magasin.cycleDePaie ? "Paie dans" : "Fin du mois dans", "\(jours) jour\(jours > 1 ? "s" : "")")
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .surface(in: .rect(cornerRadius: 20))
+    }
+
+    private func chiffre(_ nom: String, _ valeur: String, _ couleur: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(nom).font(.caption).foregroundStyle(.secondary)
+            Text(valeur).font(.title3).monospacedDigit().foregroundStyle(couleur)
+        }
+    }
+
+    private var carteCompte: some View {
+        let rr: ResteReel = magasin.resteReel
+        let apres: Double = rr.solde - rr.totalAVenir
+        return VStack(spacing: 0) {
+            NavigationLink { ResteDetailView() } label: {
+                rangeeCompte("Compte courant", Fmt.eur(rr.solde, 2), rr.solde < 0 ? .negatif : .primary, ouvre: true)
+            }
+            .buttonStyle(.plain)
+            Divider()
+            NavigationLink { AVenirView() } label: {
+                rangeeCompte(magasin.cycleDePaie ? "À prélever avant la paie" : "À prélever avant la fin du mois", Fmt.eur(rr.totalAVenir, 0), .primary, ouvre: true)
+            }
+            .buttonStyle(.plain)
+            Divider()
+            rangeeCompte("Compte après prélèvements", Fmt.eur(apres, 0), apres < 0 ? .negatif : .primary, ouvre: false)
+        }
+        .padding(.horizontal, 16)
+        .surface(in: .rect(cornerRadius: 20))
+    }
+
+    private func rangeeCompte(_ nom: String, _ valeur: String, _ couleur: Color, ouvre: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text(nom).lineLimit(2)
+            Spacer()
+            Text(valeur).fontWeight(.medium).monospacedDigit().foregroundStyle(couleur)
+            if ouvre { Chevron() }
+        }
+        .frame(minHeight: 52)
+        .contentShape(.rect)
     }
 
     private func ligne(_ s: Plan.Suivi, _ v: VuePlan) -> some View {
@@ -253,16 +212,6 @@ struct ComptesPlanView: View {
         .buttonStyle(.plain)
     }
 
-    private func lien(_ icone: String, _ texte: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icone).frame(width: 34, height: 34).background(.white.opacity(0.1), in: .rect(cornerRadius: 11))
-            Text(texte).fontWeight(.semibold)
-            Spacer()
-            Chevron()
-        }
-        .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 56)
-        .surface(in: .rect(cornerRadius: 20)).contentShape(.rect(cornerRadius: 20))
-    }
 }
 
 // MARK: - Page d'un compte
@@ -553,24 +502,6 @@ struct SuiviMontantsPlan: DynamicProperty {
 
 // MARK: - Synchroniser les banques
 
-/// Bouton rond du Résumé : lance la synchronisation des banques (environ une minute, sur GitHub).
-struct BoutonSynchro: View {
-    @Environment(Magasin.self) private var magasin
-    var body: some View {
-        Button { Task { await magasin.synchroniserBanques() } } label: {
-            Group {
-                if magasin.synchro == .enCours { ProgressView() } else { Image(systemName: "arrow.triangle.2.circlepath") }
-            }
-            .frame(width: 44, height: 44).contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .verre(.regular.interactive(), in: .circle)
-        .disabled(magasin.synchro == .enCours || magasin.etat != .connecte)
-        .accessibilityLabel("Synchroniser mes banques")
-        .sensoryFeedback(.success, trigger: magasin.synchro == .faite)
-    }
-}
-
 /// Une ligne sous le titre pendant et après la synchronisation.
 struct BandeauSynchro: View {
     @Environment(Magasin.self) private var magasin
@@ -583,7 +514,8 @@ struct BandeauSynchro: View {
             case .erreur(let message):
                 Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Color.alerte)
             case .faite, .repos:
-                if let d = magasin.derniereSynchro {
+                // Premier regard : rien tant que tout est à jour
+                if let d = magasin.derniereSynchro, magasin.synchro == .faite || Date().timeIntervalSince(d) >= 36 * 3600 {
                     let recente = Date().timeIntervalSince(d) < 36 * 3600
                     Label(recente ? "À jour · synchronisé \(BandeauSynchro.quand(d))" : "Pas à jour · dernière synchro \(BandeauSynchro.quand(d))",
                           systemImage: recente ? "checkmark.circle" : "exclamationmark.circle")

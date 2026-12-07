@@ -14,15 +14,11 @@ struct CercleView: View {
     enum Champ: String, Identifiable { case budget = "Budget mensuel", objectif = "Objectif d'épargne mensuel"; var id: String { rawValue } }
 
     var body: some View {
-        NavigationStack {
-            let groupes = magasin.groupes
-            let tot = groupes.reduce(0.0) { r, g in r + solde(g) }
-            VStack(alignment: .leading, spacing: 12) {
+        let groupes = magasin.groupes
+        let tot = groupes.reduce(0.0) { r, g in r + solde(g) }
+        return VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Tes comptes partagés").font(.subheadline).foregroundStyle(.secondary)
-                        Text("Cercle").font(.largeTitle.bold())
-                    }
+                    Text("Tes comptes partagés").font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
                     if !groupes.isEmpty {
                         VStack(alignment: .trailing, spacing: 2) {
@@ -62,7 +58,7 @@ struct CercleView: View {
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
             .background(FondView())
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Cercle")
             .sheet(isPresented: $nouveauGroupe) { NouveauGroupeView() }
             .alert(edite?.rawValue ?? "", isPresented: Binding(get: { edite != nil }, set: { if !$0 { edite = nil } }), presenting: edite) { c in
                 TextField("Montant en euros", text: $saisie).keyboardType(.decimalPad)
@@ -70,7 +66,6 @@ struct CercleView: View {
                 Button("Annuler", role: .cancel) { saisie = "" }
             } message: { _ in Text("« 0 » enlève la valeur.") }
             .onAppear { Notif.rappelExpiration() }
-        }
     }
 
     private func solde(_ g: GroupeComplet) -> Double { Tricount.moi(g, profil: magasin.profil?.id).map { Tricount.soldes(g)[$0] ?? 0 } ?? 0 }
@@ -93,7 +88,7 @@ struct CercleView: View {
         .padding(16).surface(in: .rect(cornerRadius: 24)).contentShape(.rect(cornerRadius: 24))
     }
 
-    // Les réglages ne sont plus dans cet onglet : ils s'ouvrent par la roue crantée du Résumé (Mon espace).
+    // Les réglages ne sont plus dans cet onglet : ils s'ouvrent par le bouton « ··· » (Réglages).
 
     private func ligneBouton(_ titre: String, _ valeur: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
