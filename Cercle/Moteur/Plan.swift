@@ -21,16 +21,16 @@ enum Plan {
     }
 
     static let poches: [Poche] = [
-        Poche(id: "besoins", nom: "Besoins", compte: "", banque: "Crédit Mutuel", logo: "LogoCM", teinte: (0.302, 0.553, 0.922), defaut: 880,
+        Poche(id: "besoins", nom: "Besoins", compte: "", banque: "Crédit Mutuel", logo: "LogoCM", teinte: (0.369, 0.902, 0.710), defaut: 880,
               quoi: "loyer, assurance, abonnements, courses", epargne: false),
-        Poche(id: "envies", nom: "Envies", compte: "Revolut", banque: "Revolut", logo: "LogoRevolut", teinte: (0.761, 0.353, 0.659), defaut: 300,
+        Poche(id: "envies", nom: "Envies", compte: "Revolut", banque: "Revolut", logo: "LogoRevolut", teinte: (0.788, 0.635, 1.000), defaut: 300,
               quoi: "sorties, shopping, loisirs", epargne: false),
-        Poche(id: "voiture", nom: "Voiture", compte: "Boursobank", banque: "BoursoBank", logo: "LogoBourso", teinte: (0.788, 0.455, 0.200), defaut: 150,
+        Poche(id: "voiture", nom: "Voiture", compte: "Boursobank", banque: "BoursoBank", logo: "LogoBourso", teinte: (0.498, 0.784, 1.000), defaut: 150,
               quoi: "essence et réparations", epargne: false),
-        Poche(id: "epargne", nom: "Épargne", compte: "Trade Republic", banque: "Trade Republic", logo: "LogoTR", teinte: (0.133, 0.627, 0.431), defaut: 120,
+        Poche(id: "epargne", nom: "Épargne", compte: "Trade Republic", banque: "Trade Republic", logo: "LogoTR", teinte: (1.000, 0.624, 0.769), defaut: 120,
               quoi: "PEA et espèces", epargne: true),
     ]
-    static let apport = Poche(id: "apport", nom: "Apport immobilier", compte: "", banque: "Crédit Mutuel", logo: "LogoCM", teinte: (0.545, 0.447, 0.910),
+    static let apport = Poche(id: "apport", nom: "Apport immobilier", compte: "", banque: "Crédit Mutuel", logo: "LogoCM", teinte: (1.000, 0.706, 0.549),
                               defaut: 250, quoi: "Livret Bleu + Livret Jeune", epargne: true)
     static let objectifDefaut = 13_000.0
 

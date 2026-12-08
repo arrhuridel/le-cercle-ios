@@ -92,9 +92,9 @@ struct Kpi: View {
 
 /// Couleurs d'état sourdes (jamais criardes).
 extension Color {
-    static let positif = Color(red: 0.310, green: 0.839, blue: 0.643)
-    static let negatif = Color(red: 1.0, green: 0.478, blue: 0.431)
-    static let alerte = Color(red: 0.898, green: 0.710, blue: 0.404)
+    static let positif = Color(red: 0.369, green: 0.902, blue: 0.710)
+    static let negatif = Color(red: 1.0, green: 0.412, blue: 0.380)
+    static let alerte = Color(red: 1.0, green: 0.663, blue: 0.302)
     static func etat(_ e: Suivi.Etat) -> Color { e == .depasse ? .negatif : e == .alerte ? .alerte : .primary }
 }
 
@@ -158,7 +158,7 @@ struct GrandChiffre: ViewModifier {
 }
 
 extension View {
-    func grandChiffre(_ taille: CGFloat, poids: Font.Weight = .bold, design: Font.Design = .rounded) -> some View {
+    func grandChiffre(_ taille: CGFloat, poids: Font.Weight = .semibold, design: Font.Design = .default) -> some View {
         modifier(GrandChiffre(taille, poids: poids, design: design))
     }
 }
@@ -186,17 +186,18 @@ struct VerreReglable<S: Shape>: ViewModifier {
     }
 }
 
-/// Couleur des cartes de la web app (#15191C).
-let couleurCarte = Color(red: 0x15 / 255, green: 0x19 / 255, blue: 0x1C / 255)
+/// Fond des lignes de liste : un voile clair, le halo de la rubrique reste visible derrière.
+let couleurCarte = Color.white.opacity(0.07)
 
-/// Surface des cartes de contenu (revue du 09/11) : sombre et presque opaque, lisible sur n'importe quel fond.
-/// Apple réserve le verre liquide aux commandes (onglets, boutons, sélecteurs) ; le contenu se pose sur une surface.
+/// Surface des cartes de contenu (identité Onyx, 08/12/2026) : un voile clair et un liseré, qui laissent voir le halo.
+/// Le vrai verre liquide est gardé pour les groupes des trois onglets, les tubes et les commandes : en poser un par jour
+/// dans les longues listes alourdirait l'affichage.
 struct Surface<S: Shape>: ViewModifier {
     let forme: S
     func body(content: Content) -> some View {
         content
-            .background { forme.fill(couleurCarte) }
-            .overlay { forme.stroke(Color(red: 0x24 / 255, green: 0x2A / 255, blue: 0x2E / 255), lineWidth: 1) }
+            .background { forme.fill(Color.white.opacity(0.07)) }
+            .overlay { forme.stroke(Color.white.opacity(0.14), lineWidth: 1) }
             .contentShape(forme)
     }
 }

@@ -88,9 +88,9 @@ struct RacineView: View {
 
     private var barreOnglets: some View {
         TabView(selection: $onglet) {
-            Tab("Accueil", systemImage: "house", value: Onglet.resume) { AccueilView() }
-            Tab("Dépenses", systemImage: "chart.pie", value: Onglet.analyses) { DepensesPremierView() }
-            Tab("Comptes", systemImage: "building.columns", value: Onglet.activite) { ComptesPremierView() }
+            Tab("Accueil", systemImage: "house", value: Onglet.resume) { AccueilView().environment(\.halo, Halo.accueil) }
+            Tab("Dépenses", systemImage: "chart.pie", value: Onglet.analyses) { DepensesPremierView().environment(\.halo, Halo.depenses) }
+            Tab("Comptes", systemImage: "building.columns", value: Onglet.activite) { ComptesPremierView().environment(\.halo, Halo.comptes) }
             // Le rôle « search » place cet onglet à part, dans un bouton rond en verre : c'est notre « + ».
             // On revient aussitôt à l'onglet précédent et on ouvre la feuille de saisie ; le même fond évite un éclair vide.
             Tab("Ajouter", systemImage: "plus", value: Onglet.ajouter, role: .search) { FondView() }

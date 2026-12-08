@@ -64,7 +64,7 @@ extension Magasin {
     }
 }
 
-// MARK: - Détail de l'accueil : la paie, le plan complet, le compte courant
+// MARK: - Ton plan : chaque budget, puis ce qui est mis de côté
 
 struct DetailAccueilView: View {
     var montants = SuiviMontantsPlan()   // observe les montants du plan (réglages) ; pas « private » : sinon la vue ne peut pas être créée depuis un autre fichier
@@ -76,101 +76,17 @@ struct DetailAccueilView: View {
         let v: VuePlan = magasin.plan
         return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if v.paie > 0 { carteMois(v) }
                 TitreSection(texte: magasin.cycleDePaie ? "Dépensé depuis la paie" : "Dépensé ce mois-ci")
                 ForEach(v.postesDepense) { s in ligne(s, v) }
                 TitreSection(texte: "Mis de côté")
                 if let s = v.suivi("epargne") { ligne(s, v) }
                 if let s = v.suivi("apport") { ligne(s, v) }
-                carteCompte.padding(.top, 12)
             }
             .padding(.horizontal, 16).padding(.bottom, 30)
         }
         .background(FondView())
-        .navigationTitle("Détail")
+        .navigationTitle("Ton plan")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    /// L'anneau de la paie : une couleur par poste de dépense, le gris est ce qu'il reste.
-    private func carteMois(_ v: VuePlan) -> some View {
-        let rr: ResteReel = magasin.resteReel
-        let reste: Double = v.resteDeLaPaie
-        let trop: Bool = reste < -0.5
-        let jours: Int = rr.restants
-        let total: Double = max(v.paie, v.postesDepense.reduce(0) { $0 + max($1.dep, 0) })
-        var arcs: [(debut: Double, fin: Double, couleur: Color)] = []
-        var cumul: Double = 0
-        for s in v.postesDepense where s.dep > 0.5 {
-            let part: Double = s.dep / total
-            arcs.append((cumul, cumul + max(part - 0.006, 0.002), s.poche.couleur))
-            cumul += part
-        }
-        let parJour: Double = (max(reste, 0) / Double(max(jours, 1))).rounded(.down)
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Ta paie de \(Fmt.eur(v.paie, 0))").font(.subheadline).foregroundStyle(.secondary)
-            HStack(spacing: 20) {
-                ZStack {
-                    Circle().stroke(.white.opacity(0.1), lineWidth: 12)
-                    ForEach(arcs.indices, id: \.self) { i in
-                        Circle().trim(from: arcs[i].debut, to: arcs[i].fin)
-                            .stroke(arcs[i].couleur, lineWidth: 12)
-                            .rotationEffect(.degrees(-90))
-                    }
-                    VStack(spacing: 0) {
-                        Text(Fmt.eur(trop ? -reste : max(reste, 0), 0)).grandChiffre(28, poids: .light, design: .default)
-                        Text(trop ? "de trop" : "il reste").font(.caption)
-                    }
-                    .foregroundStyle(trop ? Color.negatif : .primary)
-                    .padding(.horizontal, 12)
-                }
-                .frame(width: 130, height: 130)
-                VStack(alignment: .leading, spacing: 10) {
-                    chiffre("Dépensé", Fmt.eur(max(v.depense, 0), 0), trop ? .negatif : .primary)
-                    if !trop { chiffre("Par jour", Fmt.eur(parJour, 0)) }
-                    chiffre(magasin.cycleDePaie ? "Paie dans" : "Fin du mois dans", "\(jours) jour\(jours > 1 ? "s" : "")")
-                }
-            }
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .surface(in: .rect(cornerRadius: 20))
-    }
-
-    private func chiffre(_ nom: String, _ valeur: String, _ couleur: Color = .primary) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(nom).font(.caption).foregroundStyle(.secondary)
-            Text(valeur).font(.title3).monospacedDigit().foregroundStyle(couleur)
-        }
-    }
-
-    private var carteCompte: some View {
-        let rr: ResteReel = magasin.resteReel
-        let apres: Double = rr.solde - rr.totalAVenir
-        return VStack(spacing: 0) {
-            NavigationLink { ResteDetailView() } label: {
-                rangeeCompte("Compte courant", Fmt.eur(rr.solde, 2), rr.solde < 0 ? .negatif : .primary, ouvre: true)
-            }
-            .buttonStyle(.plain)
-            Divider()
-            NavigationLink { AVenirView() } label: {
-                rangeeCompte(magasin.cycleDePaie ? "À prélever avant la paie" : "À prélever avant la fin du mois", Fmt.eur(rr.totalAVenir, 0), .primary, ouvre: true)
-            }
-            .buttonStyle(.plain)
-            Divider()
-            rangeeCompte("Compte après prélèvements", Fmt.eur(apres, 0), apres < 0 ? .negatif : .primary, ouvre: false)
-        }
-        .padding(.horizontal, 16)
-        .surface(in: .rect(cornerRadius: 20))
-    }
-
-    private func rangeeCompte(_ nom: String, _ valeur: String, _ couleur: Color, ouvre: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text(nom).lineLimit(2)
-            Spacer()
-            Text(valeur).fontWeight(.medium).monospacedDigit().foregroundStyle(couleur)
-            if ouvre { Chevron() }
-        }
-        .frame(minHeight: 52)
-        .contentShape(.rect)
     }
 
     private func ligne(_ s: Plan.Suivi, _ v: VuePlan) -> some View {
@@ -265,7 +181,7 @@ struct PocheDetailView: View {
             entete(p, p.nom, "\(p.banque) · \(p.quoi)")
             VStack(alignment: .leading, spacing: 8) {
                 Text("Tu peux encore dépenser").font(.subheadline).foregroundStyle(.secondary)
-                Text(Fmt.eur(max(s.reste, 0), 0)).font(.system(size: 38, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(Fmt.eur(max(s.reste, 0), 0)).font(.system(size: 38, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(s.reste <= 0 ? .secondary : .primary)
                 Jauge(part: s.part * 100, couleur: p.couleur, hauteur: 5)
                 rangee("Dépensé depuis la paie", "\(Fmt.eur(s.dep, 2)) sur \(Fmt.eur(s.budget, 0))")
@@ -306,7 +222,7 @@ struct PocheDetailView: View {
             entete(p, "Trade Republic", "Épargne · PEA et espèces")
             VStack(alignment: .leading, spacing: 8) {
                 Text("Sur Trade Republic").font(.subheadline).foregroundStyle(.secondary)
-                Text(Fmt.eur(tr.especes + tr.pea, 2)).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(Fmt.eur(tr.especes + tr.pea, 2)).font(.system(size: 36, weight: .semibold)).monospacedDigit()
                 HStack(spacing: 8) {
                     caseTR("Espèces", tr.especes, "disponibles")
                     caseTR("PEA", tr.pea, "versés (prix d'achat)")
@@ -345,7 +261,7 @@ struct PocheDetailView: View {
             entete(p, "Apport immobilier", "Crédit Mutuel · objectif \(Fmt.eur(v.objectif, 0))")
             VStack(alignment: .leading, spacing: 8) {
                 Text("Sur tes livrets").font(.subheadline).foregroundStyle(.secondary)
-                Text(Fmt.eur(v.totalLivrets, 2)).font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(Fmt.eur(v.totalLivrets, 2)).font(.system(size: 36, weight: .semibold)).monospacedDigit()
                 Jauge(part: v.objectif > 0 ? v.totalLivrets / v.objectif * 100 : 0, couleur: p.couleur, hauteur: 5)
                 ForEach(v.livrets, id: \.nom) { l in rangee(l.nom, Fmt.eur(l.montant, 2)) }
                 rangee("Il manque", Fmt.eur(max(v.objectif - v.totalLivrets, 0), 0))

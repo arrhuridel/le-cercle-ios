@@ -87,8 +87,14 @@ struct RegleBullesView: View {
         let t = magasin.tableau(), r = ResumeV3(t: t)
         VStack(alignment: .leading, spacing: 12) {
             Text("Ce que tu as déjà dépensé, sur ce que la règle te laisse ce mois-ci.").font(.subheadline).foregroundStyle(.secondary)
-            ForEach(r.familles) { f in ligne(f) }
-            Text("Calculé sur \(Fmt.eur(t.b.ref, 0)) : ton salaire et ta CAF du mois").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(r.familles) { f in colonne(f, ref: t.b.ref) }
+            }
+            .padding(18)
+            .frame(maxHeight: 420)
+            .surface(in: .rect(cornerRadius: 28))
+            Text("Le trait marque le repère. Calculé sur \(Fmt.eur(t.b.ref, 0)) : ton salaire et ta CAF du mois").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16).padding(.bottom, 10)
         .background(FondView())
@@ -106,27 +112,22 @@ struct RegleBullesView: View {
         }
     }
 
-    /// Une famille : son nom, ce qui est dépensé sur ce qui est permis, la jauge et l'écart en clair.
-    private func ligne(_ f: ResumeV3.Famille) -> some View {
-        let ecart = f.dep - f.total
-        let etat: (String, Color) = f.id == "epa" ? (ecart >= 0 ? ("Objectif atteint", .positif) : ("\(Fmt.eur(-ecart, 0)) à mettre", .alerte))
-            : (ecart > 0 ? ("\(Fmt.eur(ecart, 0)) de trop", .alerte) : ("\(Fmt.eur(-ecart, 0)) de marge", .positif))
+    /// Une famille : le tube se remplit avec sa part du revenu, le trait marque la part prévue par la règle.
+    private func colonne(_ f: ResumeV3.Famille, ref: Double) -> some View {
+        let ecart: Double = f.dep - f.total
+        let etat: (String, Color) = f.id == "epa" ? (ecart >= 0 ? ("atteint", .positif) : ("\(Fmt.eur(-ecart, 0)) à mettre", .secondary))
+            : (ecart > 0 ? ("\(Fmt.eur(ecart, 0)) de trop", .alerte) : ("\(Fmt.eur(-ecart, 0)) de marge", .secondary))
+        let part: Double = ref > 0 ? min(max(f.dep / ref, 0), 1) : 0
         return Button { choisie = f } label: {
-            CarteV3(espacement: 10) {
-                HStack(spacing: 8) {
-                    Circle().fill(f.couleur).frame(width: 10, height: 10)
-                    Text("\(f.nom) · \(Int(f.cible)) %").font(.headline)
-                    Spacer()
-                    Chevron()
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(Fmt.eur(f.dep, 0)).grandChiffre(34)
-                    Text("sur \(Fmt.eur(f.total, 0))").foregroundStyle(.secondary)
-                    Spacer()
-                    Text(etat.0).font(.footnote.weight(.semibold)).foregroundStyle(etat.1)
-                }
-                Jauge(part: f.total > 0 ? f.dep / f.total * 100 : 0, couleur: f.couleur, hauteur: 10)
+            VStack(spacing: 6) {
+                Tube(part: part, couleur: f.couleur, repere: Double(f.cible) / 100)
+                    .frame(maxWidth: 76)
+                Text(Fmt.pct(part * 100)).font(.title3.weight(.semibold)).monospacedDigit()
+                Text(f.nom).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Text(etat.0).font(.caption).foregroundStyle(etat.1).multilineTextAlignment(.center).lineLimit(2)
             }
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(f.nom) : \(Fmt.eur(f.dep, 0)) sur \(Fmt.eur(f.total, 0)), \(etat.0)")

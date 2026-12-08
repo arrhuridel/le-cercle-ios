@@ -5,17 +5,60 @@ import SwiftUI
 
 /// Les pages ouvertes depuis les trois onglets (le détail d'une poche passe par son identifiant en texte).
 enum PagePremier: Hashable {
-    case detail, avenir, abonnements, operations, tousComptes, cercle, reglages, donnees
+    case detail, plan, compte, avenir, abonnements, operations, tousComptes, cercle, reglages, donnees
     case analyses, depenses, epargne
     case theme(String)
     case historique(CompteV3)
 }
 
+/// Les pages qui s'ouvrent en grandissant depuis ce qu'on a touché (grand chiffre ou tube).
 private struct DestinationsPremier: ViewModifier {
+    let espace: Namespace.ID
     func body(content: Content) -> some View {
         content
-            .navigationDestination(for: String.self) { id in PocheDetailView(id: id) }
-            .navigationDestination(for: PagePremier.self) { p in PageOuverte(page: p) }
+            .navigationDestination(for: String.self) { id in
+                PocheDetailView(id: id).navigationTransition(.zoom(sourceID: id, in: espace))
+            }
+            .navigationDestination(for: PagePremier.self) { p in
+                if p == .detail || p == .depenses {
+                    PageOuverte(page: p).navigationTransition(.zoom(sourceID: p, in: espace))
+                } else {
+                    PageOuverte(page: p)
+                }
+            }
+    }
+}
+
+private struct CleArrive: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
+extension EnvironmentValues {
+    /// Faux le temps d'un souffle quand on arrive sur une rubrique : les tubes et les barres se remplissent alors.
+    var arrive: Bool {
+        get { self[CleArrive.self] }
+        set { self[CleArrive.self] = newValue }
+    }
+}
+
+/// Arrivée sur une rubrique : le contenu monte en fondu. Rien ne bouge si « Réduire les animations » est activé.
+private struct Arrivee: ViewModifier {
+    let aLaRacine: Bool
+    @State private var vu = false
+    @State private var parti = false
+    @Environment(\.accessibilityReduceMotion) private var calme
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.arrive, vu || calme)
+            .opacity(vu || calme ? 1 : 0)
+            .offset(y: vu || calme ? 0 : 16)
+            // On ne cache rien en partant : si un retour n'est pas signalé, l'écran reste visible (seule l'animation manque).
+            .onAppear {
+                if parti { parti = false; vu = false }
+                Task { @MainActor in withAnimation(.spring(duration: 0.55, bounce: 0.12)) { vu = true } }
+            }
+            .onDisappear { if aLaRacine { parti = true } }   // pas quand on ouvre un détail : le retour doit retrouver sa place
     }
 }
 
@@ -23,7 +66,9 @@ private struct PageOuverte: View {
     let page: PagePremier
     var body: some View {
         switch page {
-        case .detail: DetailAccueilView()
+        case .detail: ResteDeLaPaieView()
+        case .plan: DetailAccueilView()
+        case .compte: ResteDetailView()
         case .avenir: AVenirView()
         case .abonnements: AbonnementsView()
         case .operations: ActiviteView()
@@ -49,13 +94,13 @@ private struct EnTetePremier<Periode: View>: View {
 
     var body: some View {
         HStack {
-            periode.font(.callout.weight(.light)).foregroundStyle(.secondary)
+            periode.font(.callout).foregroundStyle(.secondary)
             Spacer()
             Menu { contenu } label: {
                 Image(systemName: "ellipsis").font(.body.weight(.medium)).frame(width: 44, height: 44).contentShape(.circle)
             }
             .buttonStyle(.plain)
-            .verre(.regular.interactive(), in: .circle)
+            .verre(.clear.interactive(), in: .circle)
             .accessibilityLabel("Plus")
         }
     }
@@ -87,21 +132,90 @@ private struct MessagesPremier: View {
     }
 }
 
-/// Le très grand chiffre fin : son libellé au-dessus, une précision en dessous.
+/// Le très grand chiffre : son libellé au-dessus, une précision en dessous.
 private struct HerosPremier: View {
     let libelle: String
     let montant: String
     var sous: String = ""
     var rouge = false
+    var taille: CGFloat = 80
     var body: some View {
         VStack(spacing: 6) {
-            Text(libelle).font(.title3.weight(.light)).foregroundStyle(.secondary)
-            Text(montant).grandChiffre(84, poids: .thin, design: .default)
+            if !libelle.isEmpty { Text(libelle).font(.title3).foregroundStyle(.secondary) }
+            Text(montant).grandChiffre(taille)
                 .foregroundStyle(rouge ? Color.negatif : .primary)
                 .contentTransition(.numericText())
-            if !sous.isEmpty { Text(sous).font(.callout.weight(.light)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+            if !sous.isEmpty { Text(sous).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center) }
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Un tube de verre : il contient la part demandée. `repere` trace le trait à atteindre, `trop` le cerne de rouge.
+struct Tube: View {
+    let part: Double
+    let couleur: Color
+    var trop = false
+    var repere: Double? = nil
+    @Environment(\.arrive) private var arrive
+    @State private var rempli = false
+    @Environment(\.accessibilityReduceMotion) private var calme
+
+    var body: some View {
+        GeometryReader { g in
+            let large: CGFloat = g.size.width - 10
+            let voulu: CGFloat = part > 0.001 ? max(large, (g.size.height - 10) * CGFloat(min(part, 1))) : 0
+            ZStack(alignment: .bottom) {
+                Color.clear
+                Capsule()
+                    .fill(LinearGradient(colors: [couleur.opacity(0.72), couleur], startPoint: .top, endPoint: .bottom))
+                    .frame(width: large, height: arrive && (rempli || calme) ? voulu : 0)
+                    .padding(.bottom, 5)
+                if let repere {
+                    Rectangle().fill(Color.white.opacity(0.75)).frame(height: 2)
+                        .offset(y: -g.size.height * CGFloat(min(max(repere, 0), 1)))
+                }
+            }
+        }
+        .glassEffect(.clear, in: .capsule)
+        .overlay { if trop { Capsule().stroke(Color.negatif.opacity(0.8), lineWidth: 1.5) } }
+        .onAppear { withAnimation(.spring(duration: 0.8, bounce: 0.15).delay(0.1)) { rempli = true } }
+        .animation(.spring(duration: 0.8, bounce: 0.15), value: part)
+        .animation(.spring(duration: 0.8, bounce: 0.15), value: arrive)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Une ligne d'un groupe de verre.
+private struct LigneVerre: View {
+    let nom: String
+    let valeur: String
+    var point: Color? = nil
+    var rouge = false
+    var chevron = true
+    var body: some View {
+        HStack(spacing: 12) {
+            if let point { Circle().fill(point).frame(width: 10, height: 10) }
+            Text(nom).font(.body).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(valeur).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(rouge ? Color.negatif : .primary)
+            if chevron { Chevron() }
+        }
+        .frame(minHeight: 54)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Un groupe de verre arrondi, qui contient des lignes.
+private struct GroupeVerre<Contenu: View>: View {
+    @ViewBuilder let contenu: Contenu
+    var body: some View {
+        VStack(spacing: 0) { contenu }
+            .padding(.horizontal, 18)
+            .background { RoundedRectangle(cornerRadius: 28).fill(Color.white.opacity(0.03)) }
+            .glassEffect(.clear, in: .rect(cornerRadius: 28))
     }
 }
 
@@ -116,7 +230,7 @@ private struct Voir: View {
     }
 }
 
-// MARK: - Accueil : ce qu'il reste, et une barre par budget de dépense
+// MARK: - Accueil : ce qu'il reste, et un tube par budget de dépense
 
 extension VuePlan {
     private var tousLesSuivis: [Plan.Suivi] { (Plan.poches.map(\.id) + [Plan.apport.id]).compactMap { suivis[$0] } }
@@ -125,6 +239,25 @@ extension VuePlan {
     var postesDepense: [Plan.Suivi] { tousLesSuivis.filter { !$0.poche.epargne } }
     var depense: Double { postesDepense.reduce(0) { $0 + $1.dep } }
     var resteDeLaPaie: Double { paie - depense }
+}
+
+/// Le grand chiffre de l'accueil : ce qu'il reste de la paie, ou le solde du compte quand il n'y a pas de plan.
+struct EtatPaie {
+    let avecPlan: Bool
+    let trop: Bool
+    let valeur: Double
+    let libelle: String
+    var rouge: Bool { trop || valeur < 0 }
+
+    init(_ v: VuePlan, solde: Double) {
+        let plan: Bool = v.paie > 0
+        let reste: Double = v.resteDeLaPaie
+        let depasse: Bool = plan && reste < -0.5
+        avecPlan = plan
+        trop = depasse
+        valeur = plan ? (depasse ? -reste : max(reste, 0)) : solde
+        libelle = !plan ? "Sur ton compte" : depasse ? "Dépassé de" : "Il te reste"
+    }
 }
 
 extension Magasin {
@@ -137,6 +270,7 @@ struct AccueilView: View {
     @Environment(Magasin.self) private var magasin
     @AppStorage("masque") private var masque = false
     @State private var chemin = NavigationPath()
+    @Namespace private var espace
 
     var body: some View {
         let _ = masque
@@ -147,10 +281,11 @@ struct AccueilView: View {
                 if magasin.ops.isEmpty { bienvenue } else { contenu }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 12)
+            .modifier(Arrivee(aLaRacine: chemin.isEmpty))
             .background(FondView())
             .toolbar(.hidden, for: .navigationBar)
             .sensoryFeedback(.selection, trigger: masque)
-            .modifier(DestinationsPremier())
+            .modifier(DestinationsPremier(espace: espace))
         }
     }
 
@@ -161,55 +296,53 @@ struct AccueilView: View {
 
     private var contenu: some View {
         let v: VuePlan = magasin.plan
+        let postes: [Plan.Suivi] = v.postesDepense.filter { $0.budget > 0 }
         return VStack(spacing: 0) {
             Spacer(minLength: 8)
             NavigationLink(value: PagePremier.detail) { heros(v) }
                 .buttonStyle(.plain)
+                .matchedTransitionSource(id: PagePremier.detail, in: espace)
                 .accessibilityHint("Ouvre le détail")
-            Spacer(minLength: 8)
-            VStack(spacing: 18) {
-                ForEach(v.postesDepense.filter { $0.budget > 0 }) { s in
-                    NavigationLink(value: s.poche.id) { barre(s) }.buttonStyle(.plain)
+            Spacer(minLength: 16)
+            HStack(alignment: .bottom, spacing: 20) {
+                ForEach(postes) { s in
+                    NavigationLink(value: s.poche.id) { colonne(s) }
+                        .buttonStyle(.plain)
+                        .matchedTransitionSource(id: s.poche.id, in: espace)
                 }
             }
-            .padding(.bottom, 8)
+            .frame(maxHeight: 300)
+            Spacer(minLength: 8)
         }
     }
 
     private func heros(_ v: VuePlan) -> some View {
-        let rr = magasin.resteReel
-        let avecPlan: Bool = v.paie > 0
-        let reste: Double = v.resteDeLaPaie
-        let trop: Bool = avecPlan && reste < -0.5
-        let valeur: Double = avecPlan ? (trop ? -reste : max(reste, 0)) : rr.solde
+        let rr: ResteReel = magasin.resteReel
+        let e = EtatPaie(v, solde: rr.solde)
         let jours: Int = rr.restants
         let quand: String = "\(magasin.cycleDePaie ? "paie" : "fin du mois") dans \(jours) jour\(jours > 1 ? "s" : "")"
-        let parJour: String = Fmt.eur((valeur / Double(max(jours, 1))).rounded(.down), 0)
-        let sous: String = avecPlan && !trop ? "\(parJour) par jour · \(quand)" : quand
-        let libelle: String = !avecPlan ? "Sur ton compte" : trop ? "Dépassé de" : "Il te reste"
-        return VStack(spacing: 4) {
-            HerosPremier(libelle: libelle, montant: Fmt.eur(valeur, 0), sous: sous, rouge: trop || valeur < 0)
-            Voir(texte: "Voir le détail")
-        }
-        .contentShape(.rect)
+        let parJour: String = Fmt.eur((e.valeur / Double(max(jours, 1))).rounded(.down), 0)
+        let sous: String = e.avecPlan && !e.trop ? "\(parJour) par jour · \(quand)" : quand
+        return HerosPremier(libelle: e.libelle, montant: Fmt.eur(e.valeur, 0), sous: sous, rouge: e.rouge)
+            .contentShape(.rect)
     }
 
-    /// La barre se remplit avec ce qui est dépensé ; budget dépassé : elle est entièrement rouge.
-    private func barre(_ s: Plan.Suivi) -> some View {
+    /// Le tube contient ce qu'il reste. Budget dépassé : vide, cerné de rouge.
+    private func colonne(_ s: Plan.Suivi) -> some View {
         let trop: Bool = s.reste < -0.5
-        let part: Double = trop ? 100 : s.budget > 0 ? s.dep / s.budget * 100 : 0
-        let droite: String = trop ? "\(Fmt.eur(-s.reste, 0)) de trop" : "reste \(Fmt.eur(max(s.reste, 0), 0))"
-        return VStack(spacing: 9) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(s.poche.nom).font(.title3)
-                Spacer()
-                Text(droite).font(.body.weight(.medium)).monospacedDigit().foregroundStyle(trop ? Color.negatif : .primary)
-            }
-            Jauge(part: part, couleur: trop ? .negatif : s.poche.couleur, hauteur: 8)
+        let part: Double = trop || s.budget <= 0 ? 0 : min(max(s.reste / s.budget, 0), 1)
+        let montant: String = trop ? "−\(Fmt.eur(-s.reste, 0))" : Fmt.eur(max(s.reste, 0), 0)
+        return VStack(spacing: 8) {
+            Tube(part: part, couleur: s.poche.couleur, trop: trop)
+                .frame(maxWidth: 76)
+            Text(montant).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(trop ? Color.negatif : .primary)
+            Text(s.poche.nom).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
         }
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity)
         .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(s.poche.nom) : \(trop ? "\(Fmt.eur(-s.reste, 0)) de trop" : "reste \(montant)")")
     }
 
     private var bienvenue: some View {
@@ -224,34 +357,42 @@ struct AccueilView: View {
     }
 }
 
-// MARK: - Dépenses : le total au centre d'un anneau, et les trois plus gros thèmes
+// MARK: - Dépenses : le total, les six derniers mois, les trois plus gros thèmes
 
-private struct Part: Identifiable {
-    let nom: String
-    let v: Double
-    let couleur: Color
-    let page: PagePremier
-    var id: String { nom }
-}
+/// Six colonnes de verre : le mois en cours est plein.
+private struct BarresMois: View {
+    let points: [PointAnalyse]
+    @Environment(\.arrive) private var arrive
 
-private struct AnneauParts: View {
-    let parts: [Part]
     var body: some View {
-        let total: Double = max(parts.reduce(0) { $0 + $1.v }, 0.01)
-        var debuts: [Double] = []
-        var cumul: Double = 0
-        for p in parts { debuts.append(cumul); cumul += p.v / total }
-        let ecart: Double = parts.count > 1 ? 0.006 : 0
-        return ZStack {
-            ForEach(Array(parts.enumerated()), id: \.element.id) { i, p in
-                Circle()
-                    .trim(from: debuts[i], to: debuts[i] + max(p.v / total - ecart, 0.002))
-                    .stroke(p.couleur, style: StrokeStyle(lineWidth: 18, lineCap: .butt))
-                    .rotationEffect(.degrees(-90))
+        let plafond: Double = max(points.map { $0.dep }.max() ?? 0, 1)
+        HStack(alignment: .bottom, spacing: 10) {
+            ForEach(Array(points.enumerated()), id: \.offset) { i, p in
+                VStack(spacing: 8) {
+                    GeometryReader { g in
+                        let h: CGFloat = max(26, g.size.height * CGFloat(max(p.dep, 0) / plafond))
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            barre(courante: i == points.count - 1)
+                                .frame(height: arrive ? h : 26)
+                        }
+                    }
+                    Text(p.libelle).font(.caption).foregroundStyle(i == points.count - 1 ? Color.primary : Color.secondary).lineLimit(1)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(p.libelle) : \(Fmt.eur(p.dep, 0))")
             }
         }
-        .padding(9)
-        .accessibilityHidden(true)
+        .animation(.spring(duration: 0.8, bounce: 0.15), value: arrive)
+    }
+
+    @ViewBuilder private func barre(courante: Bool) -> some View {
+        let forme = RoundedRectangle(cornerRadius: 18)
+        if courante {
+            forme.fill(Color.envies).shadow(color: Color.envies.opacity(0.5), radius: 12)
+        } else {
+            forme.fill(Color.white.opacity(0.06)).glassEffect(.clear, in: forme)
+        }
     }
 }
 
@@ -260,6 +401,7 @@ struct DepensesPremierView: View {
     @AppStorage("masque") private var masque = false
     @AppStorage("modePeriode") private var modeBrut = Calc.Mode.paie.rawValue
     @State private var chemin = NavigationPath()
+    @Namespace private var espace
 
     var body: some View {
         let _ = masque
@@ -268,15 +410,14 @@ struct DepensesPremierView: View {
             VStack(spacing: 8) {
                 EnTetePremier(aller: { chemin.append($0) }) { choixPeriode(t) }
                 MessagesPremier()
-                GeometryReader { g in
-                    contenu(t, hauteur: g.size.height)
-                }
+                contenu(t)
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 8)
+            .modifier(Arrivee(aLaRacine: chemin.isEmpty))
             .background(FondView())
             .toolbar(.hidden, for: .navigationBar)
             .sensoryFeedback(.selection, trigger: modeBrut)
-            .modifier(DestinationsPremier())
+            .modifier(DestinationsPremier(espace: espace))
         }
     }
 
@@ -297,61 +438,33 @@ struct DepensesPremierView: View {
         .accessibilityHint("Change la période")
     }
 
-    private func parts(_ t: Tableau) -> [Part] {
+    private func contenu(_ t: Tableau) -> some View {
         let rep = Calc.repartition(t.opsP)
-        var l: [Part] = rep.prefix(3).map { x in
-            Part(nom: x.sc, v: x.v, couleur: Ref.theme(x.sc).cat == .besoins ? Color.besoins : Color.envies, page: .theme(x.sc))
-        }
-        let autres: Double = rep.dropFirst(3).reduce(0) { $0 + $1.v }
-        if autres > 0 { l.append(Part(nom: "Autres", v: autres, couleur: Color(red: 0.227, green: 0.263, blue: 0.290), page: .operations)) }
-        return l
-    }
-
-    @ViewBuilder private func contenu(_ t: Tableau, hauteur: CGFloat) -> some View {
-        let l: [Part] = parts(t)
-        if l.isEmpty {
-            Text("Aucune dépense sur cette période").font(.callout.weight(.light)).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            let cote: CGFloat = min(280, max(170, hauteur - CGFloat(l.count) * 48 - 80))
-            VStack(spacing: 0) {
-                Spacer(minLength: 4)
-                NavigationLink(value: PagePremier.depenses) { anneau(l, total: t.b.dep, cote: cote) }
+        let libelle: String = t.per.mode == .paie ? "Dépensé depuis la paie" : "Dépensé ce mois-ci"
+        return VStack(spacing: 0) {
+            NavigationLink(value: PagePremier.depenses) {
+                HerosPremier(libelle: libelle, montant: Fmt.eur(t.b.dep, 0), taille: 64).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .matchedTransitionSource(id: PagePremier.depenses, in: espace)
+            .accessibilityHint("Ouvre le détail des dépenses")
+            BarresMois(points: magasin.bilansAnalyse(.six))
+                .frame(minHeight: 90, maxHeight: 240)
+                .padding(.vertical, 18)
+            Spacer(minLength: 0)
+            GroupeVerre {
+                ForEach(Array(rep.prefix(3).enumerated()), id: \.offset) { _, x in
+                    NavigationLink(value: PagePremier.theme(x.sc)) {
+                        LigneVerre(nom: x.sc, valeur: Fmt.eur(x.v, 0),
+                                   point: Ref.theme(x.sc).cat == .besoins ? Color.besoins : Color.envies, chevron: false)
+                    }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Ouvre le détail des dépenses")
-                Spacer(minLength: 4)
-                ForEach(l) { p in
-                    NavigationLink(value: p.page) { ligne(p) }.buttonStyle(.plain)
+                    Divider()
                 }
-                NavigationLink(value: PagePremier.analyses) { Voir(texte: "Évolution, règle et abonnements") }
+                NavigationLink(value: PagePremier.analyses) { LigneVerre(nom: "Tout voir", valeur: "") }
                     .buttonStyle(.plain)
             }
         }
-    }
-
-    private func anneau(_ l: [Part], total: Double, cote: CGFloat) -> some View {
-        ZStack {
-            AnneauParts(parts: l)
-            VStack(spacing: 2) {
-                Text(Fmt.eur(total, 0)).grandChiffre(cote * 0.2, poids: .thin, design: .default)
-                Text("dépensés").font(.callout.weight(.light)).foregroundStyle(.secondary)
-            }
-            .frame(width: cote - 60)
-        }
-        .frame(width: cote, height: cote)
-        .contentShape(.circle)
-    }
-
-    private func ligne(_ p: Part) -> some View {
-        HStack(spacing: 12) {
-            Circle().fill(p.couleur).frame(width: 10, height: 10)
-            Text(p.nom).font(.title3).lineLimit(1)
-            Spacer()
-            Text(Fmt.eur(p.v, 0)).font(.body.weight(.medium)).monospacedDigit()
-        }
-        .frame(minHeight: 48)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -361,6 +474,7 @@ struct ComptesPremierView: View {
     @Environment(Magasin.self) private var magasin
     @AppStorage("masque") private var masque = false
     @State private var chemin = NavigationPath()
+    @Namespace private var espace
 
     var body: some View {
         let _ = masque
@@ -374,14 +488,19 @@ struct ComptesPremierView: View {
                 MessagesPremier()
                 ScrollView {
                     VStack(spacing: 0) {
-                        HerosPremier(libelle: "Sur tes comptes", montant: Fmt.eur(total, 0), rouge: total < 0)
+                        HerosPremier(libelle: "Sur tes comptes", montant: Fmt.eur(total, 0), rouge: total < 0, taille: 64)
                             .padding(.vertical, 30)
-                        ForEach(cles, id: \.self) { k in
-                            compte(k, tous)
+                        GroupeVerre {
+                            ForEach(Array(cles.enumerated()), id: \.element) { i, k in
+                                if i > 0 { Divider() }
+                                compte(k, tous)
+                            }
                         }
                         if !mis.isEmpty {
-                            Divider().padding(.vertical, 12)
-                            NavigationLink(value: PagePremier.epargne) { epargne(mis) }.buttonStyle(.plain)
+                            GroupeVerre {
+                                NavigationLink(value: PagePremier.epargne) { epargne(mis) }.buttonStyle(.plain)
+                            }
+                            .padding(.top, 16)
                         }
                     }
                 }
@@ -389,9 +508,10 @@ struct ComptesPremierView: View {
                 .scrollIndicators(.hidden)
             }
             .padding(.horizontal, 20).padding(.top, 4)
+            .modifier(Arrivee(aLaRacine: chemin.isEmpty))
             .background(FondView())
             .toolbar(.hidden, for: .navigationBar)
-            .modifier(DestinationsPremier())
+            .modifier(DestinationsPremier(espace: espace))
         }
     }
 
@@ -406,29 +526,121 @@ struct ComptesPremierView: View {
     }
 
     private func ligne(_ nom: String, _ montant: Double) -> some View {
-        HStack {
-            Text(nom).font(.title3).lineLimit(1)
-            Spacer()
-            Text(Fmt.eur(montant, 0)).font(.body.weight(.medium)).monospacedDigit()
-                .foregroundStyle(montant < 0 ? Color.negatif : .primary)
-        }
-        .frame(minHeight: 56)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+        LigneVerre(nom: nom, valeur: Fmt.eur(montant, 0), rouge: montant < 0)
     }
 
     private func epargne(_ mis: [CompteV3]) -> some View {
         let total: Double = mis.reduce(0) { $0 + $1.solde }
-        return HStack(spacing: 12) {
-            Circle().fill(Color.epargneV3).frame(width: 10, height: 10)
-            Text("Épargne").font(.title3)
-            Spacer()
-            Text(Fmt.eur(total, 0)).font(.body.weight(.medium)).monospacedDigit()
-            Chevron()
+        return LigneVerre(nom: "Épargne", valeur: Fmt.eur(total, 0), point: Color.epargneV3)
+    }
+}
+
+// MARK: - « Il te reste » : une courbe et trois lignes
+
+/// Plein jusqu'à aujourd'hui, puis en pointillé la pente qui mène à zéro le jour de la fin du cycle.
+private struct CourbeReste: View {
+    let points: [Double]      // ce qu'il restait chaque soir depuis le début du cycle
+    let total: Int            // nombre de jours entre le début et la fin du cycle
+    @State private var trace = false
+    @Environment(\.accessibilityReduceMotion) private var calme
+
+    var body: some View {
+        GeometryReader { g in
+            let haut: Double = max(points.max() ?? 1, 1)
+            let bas: Double = min(points.min() ?? 0, 0)
+            let etendue: Double = max(haut - bas, 1)
+            let pas: CGFloat = g.size.width / CGFloat(max(total, 1))
+            let marge: CGFloat = 10
+            let y: (Double) -> CGFloat = { v in marge + CGFloat((haut - v) / etendue) * (g.size.height - 2 * marge) }
+            let places: [CGPoint] = points.enumerated().map { i, v in CGPoint(x: CGFloat(i) * pas, y: y(v)) }
+            let fin: CGPoint = places.last ?? CGPoint(x: 0, y: y(0))
+            let ligne = Path { p in p.addLines(places) }
+            let aire = Path { p in
+                p.addLines(places)
+                p.addLine(to: CGPoint(x: fin.x, y: g.size.height))
+                p.addLine(to: CGPoint(x: 0, y: g.size.height))
+                p.closeSubpath()
+            }
+            ZStack {
+                aire.fill(LinearGradient(colors: [Color.besoins.opacity(0.34), Color.besoins.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    .opacity(trace || calme ? 1 : 0)
+                ligne.trim(from: 0, to: trace || calme ? 1 : 0)
+                    .stroke(Color.besoins, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                if (points.last ?? 0) > 0 && points.count <= total {
+                    Path { p in
+                        p.move(to: fin)
+                        p.addLine(to: CGPoint(x: g.size.width, y: y(0)))
+                    }
+                    .stroke(Color.besoins.opacity(0.8), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [1, 7]))
+                    .opacity(trace || calme ? 1 : 0)
+                }
+                Circle().fill(Color.besoins).frame(width: 13, height: 13)
+                    .shadow(color: Color.besoins, radius: 8)
+                    .position(fin)
+                    .opacity(trace || calme ? 1 : 0)
+            }
         }
-        .frame(minHeight: 56)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+        .onAppear { withAnimation(.smooth(duration: 0.9).delay(0.2)) { trace = true } }
+        .accessibilityElement()
+        .accessibilityLabel("Courbe de ce qu'il te restait jour après jour")
+    }
+}
+
+struct ResteDeLaPaieView: View {
+    var montants = SuiviMontantsPlan()
+    @Environment(Magasin.self) private var magasin
+    @AppStorage("masque") private var masque = false
+
+    var body: some View {
+        let _ = masque
+        let v: VuePlan = magasin.plan
+        let rr: ResteReel = magasin.resteReel
+        let e = EtatPaie(v, solde: rr.solde)
+        return ScrollView {
+            VStack(spacing: 22) {
+                HerosPremier(libelle: "", montant: Fmt.eur(e.valeur, 0), sous: "jusqu'au \(J.court(rr.fin))", rouge: e.rouge, taille: 64)
+                if e.avecPlan {
+                    VStack(spacing: 8) {
+                        CourbeReste(points: points(v, rr), total: max(J.ecart(rr.debut, rr.fin), 1))
+                            .frame(height: 200)
+                        HStack { Text(J.court(rr.debut)); Spacer(); Text(J.court(rr.fin)) }
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                GroupeVerre {
+                    NavigationLink(value: PagePremier.plan) { LigneVerre(nom: "Dépensé", valeur: Fmt.eur(max(v.depense, 0), 0)) }
+                        .buttonStyle(.plain)
+                    Divider()
+                    NavigationLink(value: PagePremier.avenir) { LigneVerre(nom: "À prélever", valeur: Fmt.eur(rr.totalAVenir, 0)) }
+                        .buttonStyle(.plain)
+                    Divider()
+                    NavigationLink(value: PagePremier.compte) { LigneVerre(nom: "Sur le compte", valeur: Fmt.eur(rr.solde, 0), rouge: rr.solde < 0) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 20)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(FondView())
+        .navigationTitle(e.libelle)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// La paie moins les dépenses des budgets, jour après jour.
+    private func points(_ v: VuePlan, _ rr: ResteReel) -> [Double] {
+        var parJour: [String: Double] = [:]
+        for s in v.postesDepense {
+            for l in s.lignes { parJour[l.date, default: 0] += l.montant }
+        }
+        var reste: Double = v.paie
+        var l: [Double] = []
+        var jour: String = rr.debut
+        while jour <= J.auj && l.count < 70 {
+            reste -= parJour[jour] ?? 0
+            l.append(reste)
+            jour = J.plus(jour, jours: 1)
+        }
+        return l
     }
 }
 
