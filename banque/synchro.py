@@ -12,6 +12,8 @@ Règles (vérifiées le 15/11/2026 sur les vraies opérations : 101 sur 102 éta
 - un virement entre deux comptes d'Arthur (débit d'un côté, crédit de l'autre) devient UN « Virement interne » ;
 - classement avec les règles des relevés (`releve.proposer`) ; Trade Republic (montant et date seulement) : achat = PEA,
   moins d'un euro reçu = intérêts, autre crédit = vente de placement (à vérifier) ;
+- une banque qui refuse l'accès n'arrête pas les autres : elle est signalée dans l'app, et les virements des autres comptes
+  qui la nomment attendent son retour (sinon ils seraient classés de travers) ;
 - la carte BoursoBank (compte « CARD ») est ignorée : ses paiements sont déjà sur le compte courant BoursoBank.
 Clés : EB_CLE (fichier .pem) ou EB_CLE_TEXTE ; connexions : imports/banque/sessions.json ou EB_SESSIONS (texte JSON) ;
 base : SUPABASE_URL + SUPABASE_SECRET_KEY, sinon le secrets.toml local du site.
@@ -69,27 +71,36 @@ def lire_tout(cl, pid: str) -> list[dict]:
 
 # ---------- 1. Lignes des banques ----------
 
-def lignes_banques(depuis: date) -> list[dict]:
+def lignes_banques(depuis: date, en_panne: dict) -> list[dict]:
     """Opérations comptabilisées de chaque compte relié, au format commun : compte, jour, montant signé (+ entrée), libellé."""
     lignes = []
     for banque, s in sessions().items():
-        for c in s["comptes"]:
-            if c.get("type") == "CARD":
+        try:
+            lignes += lignes_une_banque(banque, s, depuis)
+        except eb.ErreurBanque as e:
+            en_panne[banque] = {"compte": s["compte_base"], "erreur": str(e)}
+    return lignes
+
+
+def lignes_une_banque(banque: str, s: dict, depuis: date) -> list[dict]:
+    lignes = []
+    for c in s["comptes"]:
+        if c.get("type") == "CARD":
+            continue
+        vus = Counter()
+        for o in eb.operations(c["uid"], depuis):
+            if o.get("status") != "BOOK":
                 continue
-            vus = Counter()
-            for o in eb.operations(c["uid"], depuis):
-                if o.get("status") != "BOOK":
-                    continue
-                jour = o.get("booking_date") or o.get("transaction_date") or o.get("value_date")
-                if not jour or date.fromisoformat(jour[:10]) < depuis:   # Trade Republic renvoie aussi des opérations plus anciennes
-                    continue
-                montant = abs(float(o["transaction_amount"]["amount"])) * (1 if o["credit_debit_indicator"] == "CRDT" else -1)
-                libelle = " ".join(o.get("remittance_information") or []).strip()
-                base = f"{c['uid']}|{jour}|{montant:.2f}|{libelle}"
-                vus[base] += 1   # deux opérations identiques le même jour : chacune garde sa propre clé
-                cle = "eb:" + hashlib.sha1(f"{base}|{vus[base]}".encode()).hexdigest()[:20]
-                lignes.append({"banque": banque, "compte": s["compte_base"], "jour": date.fromisoformat(jour[:10]),
-                               "montant": round(montant, 2), "libelle": libelle, "cle": cle})
+            jour = o.get("booking_date") or o.get("transaction_date") or o.get("value_date")
+            if not jour or date.fromisoformat(jour[:10]) < depuis:   # Trade Republic renvoie aussi des opérations plus anciennes
+                continue
+            montant = abs(float(o["transaction_amount"]["amount"])) * (1 if o["credit_debit_indicator"] == "CRDT" else -1)
+            libelle = " ".join(o.get("remittance_information") or []).strip()
+            base = f"{c['uid']}|{jour}|{montant:.2f}|{libelle}"
+            vus[base] += 1   # deux opérations identiques le même jour : chacune garde sa propre clé
+            cle = "eb:" + hashlib.sha1(f"{base}|{vus[base]}".encode()).hexdigest()[:20]
+            lignes.append({"banque": banque, "compte": s["compte_base"], "jour": date.fromisoformat(jour[:10]),
+                           "montant": round(montant, 2), "libelle": libelle, "cle": cle})
     return lignes
 
 
@@ -123,6 +134,13 @@ def retirer_doublons(lignes: list[dict], base: list[dict]) -> tuple[list[dict], 
         else:
             nouvelles.append(l)
     return nouvelles, deja
+
+
+def mettre_en_attente(lignes: list[dict], en_panne: dict) -> tuple[list[dict], list[dict]]:
+    """Les lignes des autres comptes qui nomment une banque absente (virement vers elle ou venant d'elle)."""
+    noms = [b.lower() for b in en_panne]
+    attente = [l for l in lignes if any(n in l["libelle"].lower() for n in noms)]
+    return [l for l in lignes if l not in attente], attente
 
 
 # ---------- 3. Classement ----------
@@ -185,18 +203,30 @@ def main() -> None:
 
     sur_github = bool(os.environ.get("GITHUB_ACTIONS"))
     depuis = date.today() - timedelta(days=args.jours)
-    lignes = lignes_banques(depuis)
+    en_panne: dict = {}
+    lignes = lignes_banques(depuis, en_panne)
     toutes = lire_tout(cl, pid)
     base = [o for o in toutes if o["date_operation"][:10] >= (depuis - timedelta(days=ECART_JOURS + 6)).isoformat()]
     nouvelles, deja = retirer_doublons(lignes, base)
+    soldes = soldes_banques(en_panne)
+    nouvelles, attente = mettre_en_attente(nouvelles, en_panne)
     ops = operations_a_ajouter(nouvelles, pid)
     # Contrôle des soldes : les ajouts d'un compte dont le solde ne collerait plus avec la banque sont retenus
-    controles, ops, retenues = controler_soldes(toutes, ops, soldes_banques())
+    controles, ops, retenues = controler_soldes(toutes, ops, soldes, attente)
     ecarts = [c for c in controles.values() if c["alerte"]]
 
     print(f"Depuis le {depuis:%d/%m/%Y} : {len(lignes)} opérations à la banque, {deja} déjà en base, {len(ops)} à ajouter"
           + (f", {len(retenues)} retenues (solde)" if retenues else "") + ".")
     print(f"Contrôle des soldes : {len(controles)} comptes, {len(ecarts)} écart{'s' if len(ecarts) > 1 else ''}.")
+    if en_panne:
+        # « ::warning:: » : visible sur la page de la fabrication, sans ouvrir le journal. Le détail (numéro de compte) reste ici.
+        for banque, p in en_panne.items():
+            print((f"::warning::{banque} ne répond plus : reconnecte cette banque." if sur_github else f"{banque} ne répond pas : {p['erreur']}"))
+        if attente:
+            print(f"{len(attente)} virement(s) vers une banque absente : ils seront ajoutés à son retour.")
+        if not soldes:
+            print("Aucune banque ne répond : rien n'a été fait.")
+            sys.exit(1)
     # Sur GitHub, le journal d'exécution d'un dépôt public est lisible par tous : jamais le détail des opérations, seulement les nombres
     if not sur_github:
         for o in ops:
@@ -220,18 +250,36 @@ def main() -> None:
     else:
         print("Rien à ajouter.")
     enregistrer_controles(cl, pid, controles)
+    signaler_pannes(cl, pid, en_panne)
+
+
+def signaler_pannes(cl, pid: str, en_panne: dict) -> None:
+    """Écrit l'alerte de la banque absente (pop-up de l'app) sans toucher à son heure de dernière synchro."""
+    for banque, p in en_panne.items():
+        texte = f"{banque} ne répond plus : reconnecte cette banque. Les autres comptes sont à jour."
+        try:
+            cl.table("connexions_banque").update({"alerte": texte}).eq("profil_id", pid).eq("compte", p["compte"]).execute()
+        except Exception as e:   # colonne « alerte » pas encore créée : la synchro des autres reste valable
+            print("Alerte non enregistrée :", type(e).__name__)
 
 
 # ---------- 4. Contrôle des soldes ----------
 
-def soldes_banques() -> dict[str, dict]:
+def soldes_banques(en_panne: dict) -> dict[str, dict]:
     """Solde de chaque compte chez la banque : tous les montants donnés (disponible, comptabilisé…), et la fin de l'accord."""
     r = {}
     for banque, s in sessions().items():
+        if banque in en_panne:
+            continue
         for c in s["comptes"]:
             if c.get("type") == "CARD":
                 continue
-            montants = sorted({round(float(b["balance_amount"]["amount"]), 2) for b in eb.soldes(c["uid"]) if b.get("balance_amount")})
+            try:
+                recus = eb.soldes(c["uid"])
+            except eb.ErreurBanque as e:
+                en_panne[banque] = {"compte": s["compte_base"], "erreur": str(e)}
+                break
+            montants = sorted({round(float(b["balance_amount"]["amount"]), 2) for b in recus if b.get("balance_amount")})
             r[s["compte_base"]] = {"banque": banque, "montants": montants, "fin_accord": str(s.get("valide_jusqua") or "")[:10] or None}
     return r
 
@@ -242,7 +290,8 @@ def fr(v: float, signe: bool = False) -> str:
     return f"{('+' if v >= 0 else '−') if signe else ('−' if v < 0 else '')}{t} €"
 
 
-def controler_soldes(toutes: list[dict], ops: list[dict], banques: dict[str, dict]) -> tuple[dict, list[dict], list[dict]]:
+def controler_soldes(toutes: list[dict], ops: list[dict], banques: dict[str, dict],
+                     attente: list[dict] | None = None) -> tuple[dict, list[dict], list[dict]]:
     """Compare, compte par compte, le solde de l'app (toutes les opérations jusqu'à aujourd'hui) avec celui de la banque.
     - avant les ajouts, le solde colle (à 1 centime près) avec un des montants de la banque, et après aussi : tout va bien ;
     - avant oui, après non : les ajouts de ce compte fausseraient un solde juste → ils sont retenus et signalés ;
@@ -250,7 +299,9 @@ def controler_soldes(toutes: list[dict], ops: list[dict], banques: dict[str, dic
     Un virement qui touche un compte retenu est retenu aussi. Retourne (contrôles par compte, ops gardées, ops retenues)."""
     auj = date.today().isoformat()
     avant = {k: round(sum(effet(o, k) for o in toutes if o["date_operation"][:10] <= auj), 2) for k in banques}
-    colle = lambda v, k: any(abs(v - m) < 0.011 for m in banques[k]["montants"])
+    # Une ligne mise en attente est déjà passée à la banque : son montant compte dans la comparaison
+    en_attente = {k: sum(l["montant"] for l in attente or [] if l["compte"] == k) for k in banques}
+    colle = lambda v, k: any(abs(v + en_attente[k] - m) < 0.011 for m in banques[k]["montants"])
     touche = lambda o: {o["compte"] or ""} | ({o["vers_compte"] or ""} if o["categorie"] == "Virement" and o.get("vers_compte") is not None else set())
     bloques, gardees = set(), list(ops)
     while True:
