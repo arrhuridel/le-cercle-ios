@@ -10,6 +10,8 @@ struct Reglages: Codable, Hashable {
     var logement: Logement?
     var regle: Regle?
     var banques: [Banque]?
+    /// « Pour quoi ? » choisi sur le site pour un remboursement : identifiant d'opération -> thème.
+    var remboursements: [String: String]?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -17,6 +19,7 @@ struct Reglages: Codable, Hashable {
         logement = try? c.decodeIfPresent(Logement.self, forKey: .logement)
         regle = try? c.decodeIfPresent(Regle.self, forKey: .regle)
         banques = try? c.decodeIfPresent([Banque].self, forKey: .banques)
+        remboursements = try? c.decodeIfPresent([String: String].self, forKey: .remboursements)
     }
     init(logement: Logement? = nil, regle: Regle? = nil, banques: [Banque]? = nil) {
         self.logement = logement; self.regle = regle; self.banques = banques

@@ -77,7 +77,7 @@ final class Magasin {
     /// Toutes les opérations, y compris celles calculées à partir des groupes.
     var toutes: [Operation] {
         if let c = cacheToutes, c.0 == revision { return c.1 }
-        let t = Calc.marquerLoyers(ops + Tricount.operations(groupes, profil: profil?.id))
+        let t = Calc.marquerRemboursements(Calc.marquerLoyers(ops + Tricount.operations(groupes, profil: profil?.id)), profil?.reglages?.remboursements)
         cacheToutes = (revision, t)
         return t
     }

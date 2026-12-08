@@ -27,10 +27,26 @@ enum Calc {
         }
         if o.sc == "Loyer" && o.loyerPartage { var c = o; c.montant = o.montant / 2; c.loyerPartage = false; return c }
         if o.sc == "Remboursement loyer" { var c = o; c.sc = "Loyer"; c.cat = .besoins; c.montant = 0; return c }
+        // Remboursement avec « Pour quoi ? » : il réduit le thème choisi (même règle que la web app)
+        if o.sc == "Remboursement", let pour = o.pour {
+            var c = o; c.sc = pour; c.cat = Ref.theme(pour).cat; c.montant = -o.montant; c.pour = nil
+            return c
+        }
         guard let cible = Ref.compensations[o.sc] else { return o }
         var c = o
         c.sc = cible.0; c.cat = cible.1; c.montant = -o.montant
         return c
+    }
+
+    /// Reporte sur chaque remboursement le thème choisi. Le loyer est exclu : il a sa propre règle.
+    static func marquerRemboursements(_ ops: [Operation], _ choix: [String: String]?) -> [Operation] {
+        guard let choix, !choix.isEmpty else { return ops }
+        let permis = Set(Ref.themes.filter { $0.cat.estDepense && $0.nom != "Loyer" }.map { $0.nom })
+        return ops.map { o in
+            guard o.sc == "Remboursement", let p = choix[o.id], permis.contains(p) else { return o }
+            var c = o; c.pour = p
+            return c
+        }
     }
 
     /// Marque les loyers partagés : un « Remboursement loyer » du même profil tombe à 45 jours ou moins (même règle que le site).

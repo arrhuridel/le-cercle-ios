@@ -119,6 +119,16 @@ final class ReferenceTests: XCTestCase {
         XCTAssertTrue(diff.isEmpty, "\(diff.count) loyer(s) marqué(s) autrement que sur le site, ex. \(diff.prefix(3).map(\.date))")
     }
 
+    func testRemboursementPourQuoi() {
+        let o = Operation(id: "7", date: "2026-12-01", profilId: "p", cat: .revenu, sc: "Remboursement", montant: 20, note: "", compte: "")
+        let marque = Calc.marquerRemboursements([o], ["7": "Courses"])[0]
+        let c = Calc.compense(marque)
+        XCTAssertEqual(c.sc, "Courses")
+        XCTAssertEqual(c.montant, -20)
+        XCTAssertTrue(c.cat.estDepense)
+        XCTAssertEqual(Calc.compense(Calc.marquerRemboursements([o], ["7": "Loyer"])[0]).sc, Calc.compense(o).sc)
+    }
+
     func testBilanTotal() {
         verifier(ecarts(versTableau(Calc.bilan(ops)), ref.bilan_total), "bilan sur tout l'historique")
     }

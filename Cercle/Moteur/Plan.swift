@@ -54,8 +54,7 @@ enum Plan {
         let c = Calc.compense(o)
         if c.cat == .epargne {
             if c.sc == "Livret" { return ("apport", c) }
-            if c.sc == "Investissement" { return ("epargne", c) }
-            return nil
+            return ("epargne", c)   // comme la web app : toute autre épargne compte dans l'enveloppe Épargne
         }
         guard c.cat.estDepense, abs(c.montant) > 0.004 else { return nil }
         if c.sc == "Voiture" || estEssence(o, c) { return ("voiture", c) }

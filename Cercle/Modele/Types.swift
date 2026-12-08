@@ -23,6 +23,8 @@ struct Operation: Codable, Identifiable, Hashable {
     var partage: LienPartage? = nil
     /// Loyer payé avec un colocataire qui en rembourse une part : compté pour moitié (jamais stocké, calculé au chargement).
     var loyerPartage = false
+    /// Remboursement : le thème qu'il réduit (jamais stocké sur l'opération, lu dans la fiche au chargement).
+    var pour: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, montant, compte, source, statut, devise
