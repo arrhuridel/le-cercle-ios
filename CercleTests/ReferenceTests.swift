@@ -129,6 +129,33 @@ final class ReferenceTests: XCTestCase {
         XCTAssertEqual(Calc.compense(Calc.marquerRemboursements([o], ["7": "Loyer"])[0]).sc, Calc.compense(o).sc)
     }
 
+    /// Écrire un « Pour quoi ? » ne doit rien effacer d'autre dans la fiche de la personne.
+    func testPourQuoiGardeLaFiche() throws {
+        let lu = Data(#"{"reglages":{"plan":{"courses":250},"questionnaire_fait":true,"remboursements":{"1":"Courses"}}}"#.utf8)
+        func fiche(_ d: Data) throws -> [String: Any] {
+            let j = try JSONSerialization.jsonObject(with: d) as? [String: Any]
+            return try XCTUnwrap(j?["reglages"] as? [String: Any])
+        }
+        let r = try fiche(Magasin.corpsRemboursement(lu, id: "2", pour: "Shopping"))
+        XCTAssertEqual((r["plan"] as? [String: Any])?["courses"] as? Int, 250)
+        XCTAssertEqual(r["questionnaire_fait"] as? Bool, true)
+        XCTAssertEqual(r["remboursements"] as? [String: String], ["1": "Courses", "2": "Shopping"])
+        let sans = try fiche(Magasin.corpsRemboursement(lu, id: "1", pour: nil))
+        XCTAssertEqual(sans["remboursements"] as? [String: String], [:])
+    }
+
+    /// Le trait et le mot des barres : mêmes résultats que `web_app/js/ou.js`.
+    func testOuJenSuis() throws {
+        let t = OuJenSuis.temps(debut: "2026-11-28", fin: "2026-12-27", auj: "2026-12-08")
+        XCTAssertEqual(t, OuJenSuis.Temps(jour: 11, total: 30))
+        let repere = try XCTUnwrap(OuJenSuis.attendu(budget: 900, fixe: 450, t))
+        XCTAssertEqual(repere, (450 + 450 * 11.0 / 30) / 900, accuracy: 0.0001)
+        XCTAssertNil(OuJenSuis.attendu(budget: 0, fixe: 0, t))
+        XCTAssertEqual(OuJenSuis.verdict(dep: 600, budget: 900, repere: repere).ton, .bon)
+        XCTAssertEqual(OuJenSuis.verdict(dep: 800, budget: 900, repere: repere).ton, .alerte)
+        XCTAssertEqual(OuJenSuis.verdict(dep: 950, budget: 900, repere: repere).ton, .depasse)
+    }
+
     func testBilanTotal() {
         verifier(ecarts(versTableau(Calc.bilan(ops)), ref.bilan_total), "bilan sur tout l'historique")
     }

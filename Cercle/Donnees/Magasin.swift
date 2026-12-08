@@ -401,6 +401,38 @@ final class Magasin {
         if !(await envoyer({ try await $0.from("profils").update(champs).eq("id", value: p.id).execute() })) { profil = avant }
     }
 
+    /// « Pour quoi ? » d'un remboursement (vide : rien). La fiche est relue avant d'être écrite : l'app n'en connaît
+    /// qu'une partie, la renvoyer telle quelle effacerait le plan du mois et les autres réponses données sur le site.
+    @discardableResult
+    func rembourse(_ id: String, pour: String) async -> Bool {
+        guard let avant = profil else { return false }
+        let theme = pour.isEmpty ? nil : pour
+        var p = avant
+        var r = p.reglages ?? Reglages()
+        var choix = r.remboursements ?? [:]
+        choix[id] = theme
+        r.remboursements = choix
+        p.reglages = r
+        profil = p
+        let ok = await envoyer({ c in
+            let lu = try await c.from("profils").select("reglages").eq("id", value: avant.id).single().execute().data
+            let corps = try JSONDecoder().decode([String: AnyJSON].self, from: Magasin.corpsRemboursement(lu, id: id, pour: theme))
+            try await c.from("profils").update(corps).eq("id", value: avant.id).execute()
+        })
+        if !ok { profil = avant }
+        return ok
+    }
+
+    /// De la fiche lue (`{"reglages": …}`) à la fiche à écrire : seul le choix de ce remboursement change.
+    nonisolated static func corpsRemboursement(_ lu: Data, id: String, pour: String?) throws -> Data {
+        guard let ligne = try JSONSerialization.jsonObject(with: lu) as? [String: Any] else { throw CocoaError(.coderReadCorrupt) }
+        var reglages = ligne["reglages"] as? [String: Any] ?? [:]
+        var choix = reglages["remboursements"] as? [String: Any] ?? [:]
+        if let pour { choix[id] = pour } else { choix.removeValue(forKey: id) }
+        reglages["remboursements"] = choix
+        return try JSONSerialization.data(withJSONObject: ["reglages": reglages])
+    }
+
     /// Enregistre un élément simple (remplace ou ajoute), et revient en arrière si la base refuse.
     private func enregistrerElement<T: Identifiable & Encodable>(_ x: T, dans liste: ReferenceWritableKeyPath<Magasin, [T]>, table: String) async -> Bool where T.ID == String {
         let avant = self[keyPath: liste]

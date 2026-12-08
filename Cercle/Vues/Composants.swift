@@ -51,7 +51,7 @@ struct TitreSection: View {
     }
 }
 
-/// Barre de progression fine ; `repere` montre où on devrait en être aujourd'hui.
+/// Barre de progression ; le trait blanc `repere` montre où on devrait en être aujourd'hui.
 struct Jauge: View {
     let part: Double
     var couleur: Color = .primary
@@ -62,7 +62,14 @@ struct Jauge: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.quaternary)
                 Capsule().fill(couleur).frame(width: g.size.width * min(max(part, 0), 100) / 100)
-                if let repere { Capsule().fill(.secondary).frame(width: 2, height: hauteur + 8).offset(x: g.size.width * min(repere, 100) / 100 - 1) }
+            }
+            // En surimpression : le trait dépasse la barre sans la décaler
+            .overlay(alignment: .leading) {
+                if let repere {
+                    Capsule().fill(.white).frame(width: 3, height: hauteur + 8)
+                        .background { Capsule().fill(.black).padding(-2) }
+                        .offset(x: g.size.width * min(max(repere, 0), 100) / 100 - 1.5)
+                }
             }
         }
         .frame(height: hauteur)
@@ -190,7 +197,7 @@ struct VerreReglable<S: Shape>: ViewModifier {
 let couleurCarte = Color.white.opacity(0.07)
 
 /// Surface des cartes de contenu (identité Onyx, 08/12/2026) : un voile clair et un liseré, qui laissent voir le halo.
-/// Le vrai verre liquide est gardé pour les groupes des trois onglets, les tubes et les commandes : en poser un par jour
+/// Le vrai verre liquide est gardé pour les groupes des trois onglets et les commandes : en poser un par jour
 /// dans les longues listes alourdirait l'affichage.
 struct Surface<S: Shape>: ViewModifier {
     let forme: S

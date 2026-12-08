@@ -91,6 +91,7 @@ struct DetailAccueilView: View {
 
     private func ligne(_ s: Plan.Suivi, _ v: VuePlan) -> some View {
         let p = s.poche, epargne = p.epargne
+        let temps = OuJenSuis.temps(debut: magasin.resteReel.debut, fin: magasin.resteReel.fin)
         let aVerser = max(s.budget - s.dep, 0)
         let grand = epargne ? aVerser : max(s.reste, 0)
         let gauche = epargne ? (p.id == "apport" ? "Ce mois-ci \(Fmt.eur(s.dep, 0, signe: true)) sur \(Fmt.eur(s.budget, 0))" : "Versé \(Fmt.eur(s.dep, 0)) sur \(Fmt.eur(s.budget, 0))")
@@ -108,7 +109,8 @@ struct DetailAccueilView: View {
                     Text(Fmt.eur(grand, 0)).font(.title3.weight(.bold)).monospacedDigit()
                         .foregroundStyle(!epargne && s.reste <= 0 ? .secondary : .primary)
                 }
-                Jauge(part: s.part * 100, couleur: p.couleur, hauteur: 4)
+                Jauge(part: s.budget > 0 ? s.dep / s.budget * 100 : 0, couleur: s.depasse ? .negatif : p.couleur,
+                      repere: epargne ? nil : OuJenSuis.attendu(budget: s.budget, fixe: OuJenSuis.fixe(s), temps).map { $0 * 100 }, hauteur: 10)
                 HStack {
                     Text(gauche)
                     Spacer()
@@ -183,7 +185,7 @@ struct PocheDetailView: View {
                 Text("Tu peux encore dépenser").font(.subheadline).foregroundStyle(.secondary)
                 Text(Fmt.eur(max(s.reste, 0), 0)).font(.system(size: 38, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(s.reste <= 0 ? .secondary : .primary)
-                Jauge(part: s.part * 100, couleur: p.couleur, hauteur: 5)
+                LigneBudget(s: s, temps: OuJenSuis.temps(debut: magasin.resteReel.debut, fin: magasin.resteReel.fin), marge: 4)
                 rangee("Dépensé depuis la paie", "\(Fmt.eur(s.dep, 2)) sur \(Fmt.eur(s.budget, 0))")
                 if s.depasse { rangee("Dépassement", Fmt.eur(-s.reste, 2), .negatif) }
                 else { rangee("Par jour jusqu'à la paie", Fmt.eur(s.reste / Double(max(v.paieDans, 1)), 2)) }

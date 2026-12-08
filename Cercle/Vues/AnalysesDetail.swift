@@ -288,8 +288,12 @@ struct DepensesDetail: View {
                 CarteAnalyse(titre: duree == .tout ? "Année par année" : "Mois par mois") {
                     BarresInteractives(barres: barres, couleur: .rougeVif, repere: moyenneTerminee(barres), hausseBonne: false)
                 }
-                CarteAnalyse(titre: "Par catégorie", sous: "touche une part") {
-                    AnneauCategories(postes: a.postes, total: a.total)
+                CarteAnalyse(titre: "Par catégorie") {
+                    let plusGros: Double = max(a.postes.map { $0.v }.max() ?? 0, 1)
+                    ForEach(a.postes, id: \.sc) { p in
+                        LigneOu(nom: p.sc, droite: Fmt.eur(p.v, 0), part: p.v / plusGros,
+                                couleur: Ref.theme(p.sc).cat == .besoins ? Color.besoins : Color.envies, marge: 5)
+                    }
                 }
                 if !a.grosses.isEmpty {
                     CarteAnalyse(titre: "Plus gros achats", sous: "hors charges fixes") {

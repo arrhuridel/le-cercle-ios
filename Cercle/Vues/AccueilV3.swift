@@ -87,11 +87,13 @@ struct RegleBullesView: View {
         let t = magasin.tableau(), r = ResumeV3(t: t)
         VStack(alignment: .leading, spacing: 12) {
             Text("Ce que tu as déjà dépensé, sur ce que la règle te laisse ce mois-ci.").font(.subheadline).foregroundStyle(.secondary)
-            HStack(alignment: .top, spacing: 16) {
-                ForEach(r.familles) { f in colonne(f, ref: t.b.ref) }
+            VStack(spacing: 0) {
+                ForEach(Array(r.familles.enumerated()), id: \.element.id) { i, f in
+                    if i > 0 { Divider() }
+                    ligne(f, ref: t.b.ref)
+                }
             }
-            .padding(18)
-            .frame(maxHeight: 420)
+            .padding(.horizontal, 18)
             .surface(in: .rect(cornerRadius: 28))
             Text("Le trait marque le repère. Calculé sur \(Fmt.eur(t.b.ref, 0)) : ton salaire et ta CAF du mois").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
             Spacer(minLength: 0)
@@ -112,22 +114,15 @@ struct RegleBullesView: View {
         }
     }
 
-    /// Une famille : le tube se remplit avec sa part du revenu, le trait marque la part prévue par la règle.
-    private func colonne(_ f: ResumeV3.Famille, ref: Double) -> some View {
+    /// Une famille : la barre montre sa part du revenu, le trait la part prévue par la règle.
+    private func ligne(_ f: ResumeV3.Famille, ref: Double) -> some View {
         let ecart: Double = f.dep - f.total
-        let etat: (String, Color) = f.id == "epa" ? (ecart >= 0 ? ("atteint", .positif) : ("\(Fmt.eur(-ecart, 0)) à mettre", .secondary))
-            : (ecart > 0 ? ("\(Fmt.eur(ecart, 0)) de trop", .alerte) : ("\(Fmt.eur(-ecart, 0)) de marge", .secondary))
+        let etat: (String, OuJenSuis.Ton) = f.id == "epa" ? (ecart >= 0 ? ("Objectif atteint", .bon) : ("\(Fmt.eur(-ecart, 0)) à mettre de côté", .neutre))
+            : (ecart > 0 ? ("\(Fmt.eur(ecart, 0)) de trop", .alerte) : ("\(Fmt.eur(-ecart, 0)) de marge", .bon))
         let part: Double = ref > 0 ? min(max(f.dep / ref, 0), 1) : 0
         return Button { choisie = f } label: {
-            VStack(spacing: 6) {
-                Tube(part: part, couleur: f.couleur, repere: Double(f.cible) / 100)
-                    .frame(maxWidth: 76)
-                Text(Fmt.pct(part * 100)).font(.title3.weight(.semibold)).monospacedDigit()
-                Text(f.nom).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                Text(etat.0).font(.caption).foregroundStyle(etat.1).multilineTextAlignment(.center).lineLimit(2)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(.rect)
+            LigneOu(nom: f.nom, droite: Fmt.pct(part * 100), part: part, repere: f.cible / 100,
+                    mot: etat.0, ton: etat.1, couleur: f.couleur, marge: 14)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(f.nom) : \(Fmt.eur(f.dep, 0)) sur \(Fmt.eur(f.total, 0)), \(etat.0)")

@@ -131,6 +131,15 @@ struct DetailOperation: View {
     let op: Operation
     @State private var edition = false
     @State private var confirmer = false
+    @State private var echec: String?
+
+    /// Certaines listes ouvrent la fiche avec la copie déjà comptée dans sa catégorie : on regarde l'opération d'origine.
+    private var estRemboursement: Bool { (magasin.ops.first { $0.id == op.id } ?? op).sc == "Remboursement" }
+
+    private var pourQuoi: Binding<String> {
+        Binding(get: { magasin.profil?.reglages?.remboursements?[op.id] ?? "" },
+                set: { t in Task { echec = await magasin.rembourse(op.id, pour: t) ? nil : (magasin.erreur ?? "Enregistrement impossible.") } })
+    }
 
     var body: some View {
         NavigationStack {
@@ -152,6 +161,17 @@ struct DetailOperation: View {
                     } else { LabeledContent("Compte", value: magasin.nomCompte(op.compte)) }
                     if let d = op.devise, let m = op.montantDevise { LabeledContent("Montant d'origine", value: "\(Fmt.nombre(m)) \(d)") }
                     if let s = op.source, s != "saisie" { LabeledContent("Origine", value: ["csv": "Relevé importé", "banque": "Banque", "capture": "Capture d'écran", "auto": "Saisie automatique"][s] ?? s) }
+                }
+                if estRemboursement && op.partage == nil {
+                    Section {
+                        Picker("Pour quoi ?", selection: pourQuoi) {
+                            Text("Rien").tag("")
+                            ForEach(Calc.themesRemboursables, id: \.self) { Text($0).tag($0) }
+                        }
+                        .pickerStyle(.menu).tint(.secondary)
+                    } footer: {
+                        Text(echec ?? "La somme est retirée des dépenses de cette catégorie.")
+                    }
                 }
                 if op.partage != nil { Section { Text("Cette opération vient d'un groupe du Cercle : modifie-la depuis le groupe.").font(.footnote).foregroundStyle(.secondary) } }
                 Section {

@@ -38,10 +38,13 @@ enum Calc {
         return c
     }
 
+    /// Les thèmes qu'un remboursement peut réduire : les dépenses, sauf le loyer.
+    static var themesRemboursables: [String] { Ref.themes.filter { $0.cat.estDepense && $0.nom != "Loyer" }.map { $0.nom } }
+
     /// Reporte sur chaque remboursement le thème choisi. Le loyer est exclu : il a sa propre règle.
     static func marquerRemboursements(_ ops: [Operation], _ choix: [String: String]?) -> [Operation] {
         guard let choix, !choix.isEmpty else { return ops }
-        let permis = Set(Ref.themes.filter { $0.cat.estDepense && $0.nom != "Loyer" }.map { $0.nom })
+        let permis = Set(themesRemboursables)
         return ops.map { o in
             guard o.sc == "Remboursement", let p = choix[o.id], permis.contains(p) else { return o }
             var c = o; c.pour = p

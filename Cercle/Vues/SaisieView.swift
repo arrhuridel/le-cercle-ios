@@ -27,6 +27,7 @@ struct SaisieView: View {
     @State private var pret = false
     @State private var enCours = false     // empêche un double enregistrement (double tap, bouton du haut + bouton du bas)
     @State private var livret = ""         // livret visé par un versement ou un retrait
+    @State private var pour = ""           // « Pour quoi ? » d'un remboursement
 
     @Environment(\.accessibilityReduceMotion) private var reduire
     @State private var reussi = false      // animation de réussite avant la fermeture
@@ -73,6 +74,7 @@ struct SaisieView: View {
                     ligne("Vers") { puces(magasin.comptes, $vers) }
                 } else {
                     categories
+                    if type == .revenu && sc == "Remboursement" { lignePour }
                     if let noms = nomsLivrets, sc == "Livret" || sc == "Retrait d'épargne" {
                         ligne(sc == "Livret" ? "Vers" : "Depuis") {
                             ScrollView(.horizontal, showsIndicators: false) { HStack { ForEach(noms, id: \.self) { n in Button(n) { livret = n }.puce(livret == n) } } }
@@ -189,6 +191,24 @@ struct SaisieView: View {
         HStack(spacing: 10) { Text(titre).etiquette().frame(width: 52, alignment: .leading); c() }
     }
 
+    /// « Pour quoi ? » d'un remboursement : la catégorie de dépense que la somme vient réduire.
+    private var lignePour: some View {
+        ligne("Pour") {
+            Menu {
+                Picker("Pour quoi ?", selection: $pour) {
+                    Text("Rien").tag("")
+                    ForEach(Calc.themesRemboursables, id: \.self) { Text($0).tag($0) }
+                }
+            } label: {
+                Text(pour.isEmpty ? "Pour quoi ?" : pour)
+                    .font(.subheadline.weight(.medium)).padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(Color.primary.opacity(pour.isEmpty ? 0.06 : 0.16), in: Capsule())
+            }
+            .tint(.primary)
+            Spacer(minLength: 0)
+        }
+    }
+
     private var succes: some View {
         VStack(spacing: 12) {
             Image(systemName: "checkmark").font(.system(size: 40, weight: .semibold))
@@ -296,6 +316,7 @@ struct SaisieView: View {
             sc = o.cat == .virement ? nil : o.sc; choixManuel = true
             note = o.note; compte = o.compte; vers = o.vers ?? vers; date = J.date(o.date); devise = o.devise ?? "EUR"
             livret = nomsLivrets.flatMap { Livrets.vise(o.sc, o.note, $0) } ?? ""
+            pour = magasin.profil?.reglages?.remboursements?[o.id] ?? ""
         }
         DispatchQueue.main.async { pret = true }
     }
@@ -368,6 +389,9 @@ struct SaisieView: View {
             }
             Notif.apresAjout(o, magasin: magasin)
         }
+        // Après l'opération elle-même : en cas d'échec ici, elle reste enregistrée (le choix se refait depuis sa fiche)
+        let choix = theme == "Remboursement" ? pour : ""
+        if choix != (magasin.profil?.reglages?.remboursements?[o.id] ?? "") { await magasin.rembourse(o.id, pour: choix) }
         withAnimation(reduire ? nil : .smooth(duration: 0.25)) { reussi = true }
         try? await Task.sleep(for: .milliseconds(300))
         fermer()
